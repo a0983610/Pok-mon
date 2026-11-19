@@ -1,19 +1,30 @@
 // 一步一步和模擬 AI 對打（單打，各 6 隻選 3 隻）：第 0 方＝玩家（人或 subagent 下指令），第 1 方＝AI（預設 tree:400＝模擬分頁「標準」）。
 // 用途：讓「不是模擬引擎」的玩家打一場，看 AI 的選擇哪裡怪、玩家的選擇和 AI 建議哪裡不同，再用 mc 從那個局面實打驗證誰對。
-// 選角時看得到對手的 6 隻、看不到對手帶誰；帶出場後雙方看得到對方帶的 3 隻的完整配置（同 tools/sim_ai.js 預設：AI 看得到對手的招式道具特性）。不需要 Showdown。
+// 選角時看得到對手的 6 隻、看不到對手帶誰；帶出場後只看得到對方出場過的（招式道具特性都看得到，同 tools/sim_ai.js 預設），
+// 還沒出場的後排玩家畫面不列、AI 決策時換成猜的（viewOf；2026-11-19 起，AI 選角的模擬、bringmx、mc／audit 的實打也一樣）。隊伍 3 的局照舊全看得到。不需要 Showdown。
 // 用法（在 repo 根目錄；檔案＝這一局的紀錄 JSON，建議放 AgentData\temp\sim_play\）：
 //   node tools/sim_play.js new 檔案 [種子 20261118] [AI tree:400] [排名前幾名 60] [隊伍 6] [swap]
 //     隨機兩隊（同 sim_ai.js：單打前幾名、同家族不重複、超級進化最多 1 隻、配招 Showdown 預設、道具同一隊不重複）。
 //     swap＝同種子的兩隊交換（玩家拿原本 AI 那隊），同一組隊伍打兩局、交換再打一局，看強弱不受隊伍好壞影響。
 //     隊伍 6（預設）＝各 6 隻：AI 用模擬選帶法（bringSim，單執行緒約 1～3 分鐘）帶 3 隻，印出雙方 6 隻給玩家選（見 bring）；
 //     隊伍 3＝直接各 3 隻、先發第一隻（2026-11-19 以前的做法），印出第一個要選的局面
+//   node tools/sim_play.js pool [排名前幾名 60] [隊伍 key,key,…]
+//     列出單打前幾名能選的寶可夢（key、屬性、種族值、速度、特性、常帶道具、招式＝模擬用的 Showdown 常見配置），給設計隊伍的人看；
+//     有給隊伍（6 個 key，逗號分隔）就只檢查那一隊、印實際會帶的道具（同一隊不重複，撞到的換下一個常帶的）
+//   node tools/sim_play.js teams 檔案 第0方隊伍 第1方隊伍 [種子 20261118] [AI tree:400]
+//     用指定的兩隊（各 6 個 key，逗號分隔；例如 LLM 設計的）開新局，其他同 new 的隊伍 6（AI＝第 1 方用模擬選帶法）。
+//     限制：單打有使用率統計（有常見配置）、同家族不重複、超級進化最多 1 隻。交換再打一局＝把兩隊對調再開一個檔案
+//   node tools/sim_play.js bringmx 檔案 [每格場數 50] [執行緒 6]
+//     全帶法對打表：雙方各 20 種組合（先發照出戰選角 leadOf）＋模擬選帶法的候補＋實際帶的，每兩種帶法打 n 場（雙方快速 ply1；
+//     同一欄各列同一組亂數），存在紀錄檔同一個資料夾的 bmx_*.json（同兩隊交換的局共用、不重算），印雙方各帶法的得分率：
+//     對對手實際帶的、對對手的均衡出法（把對打表當零和賽局解混合策略）、對 AI 猜的對手帶法（出戰選角前 5 種）平均、最差
 //   node tools/sim_play.js bring 檔案 先發編號 編號 編號 [理由…]   隊伍 6 的局：第 0 方帶哪 3 隻（[0]～[5]，第一個先發）
 //   node tools/sim_play.js show 檔案                 印出目前要選的局面（還沒選角就印雙方 6 隻；打完了就印結果）
 //   node tools/sim_play.js go 檔案 選項編號 [p隊伍編號] [理由…]
 //     第 0 方選「可選」裡的第幾個；用急速折返類（或被吼走）要換上誰可加 p0／p1／p2（隊伍編號，沒給照簡單規則 simGreedyPick）；
 //     理由會記進檔案（賽後 review 看）。AI 這一步早就在同一個局面選好了（雙方同時出），不會看你的選擇
 //   node tools/sim_play.js review 檔案              賽後：選角（第 0 方帶的和出戰選角會建議它帶的），再逐筆列第 0 方的選擇、理由，
-//     和 AI（同一次樹搜尋）建議第 0 方的出法比例、各選項評分、快速（ply1）的建議
+//     和 AI 建議第 0 方的出法比例、各選項評分、快速（ply1）的建議（都用第 0 方看到的局面算）
 //   node tools/sim_play.js mc 檔案 選擇編號 [每格場數 60] [執行緒 4]
 //     從第幾個選擇（review 的 #）的局面，雙方選項的每種組合各實打 n 場：這一步照組合出，之後雙方都用快速（ply1）照亂數打完；
 //     各格共用同一組亂數（成對比較）。印第 0 方得分率（贏 1、平手 0.5）矩陣，再列雙方各選項對「對手照 AI 這次算的出法比例」
@@ -73,33 +84,121 @@ function bringIdx(E, keys, opp) {
 // 同一場候補之間同一組亂數），挑得分率（贏 1、平手 0.5）最高的，同分取前面的。單執行緒約 1～3 分鐘。
 // 回傳 { js 隊伍索引（先發排第一）, at 第幾個候補（0＝和出戰選角第 1 名一樣）, sc 各候補得分率 }
 const BSIM_C = 4, BSIM_SC = 5, BSIM_K = 16;
+// 候補 cands 與猜的對手帶法 scs（隊伍索引，先發排第一），見上面
+function bsimSets(E, mine, opp) {
+  const mp = planOf(E, mine, opp), top = mp.combos[0], lead0 = mp.pick.js[0], op = planOf(E, opp, mine);
+  return { cands: [lead0, ...top.idx.filter(j => j !== lead0)].map(l => leadFirst(top, l)).concat(mp.combos.slice(1, BSIM_C).map(c => leadFirst(c, mp.leadOf(c).js[0]))),
+    scs: op.combos.slice(0, BSIM_SC).map(c => leadFirst(c, op.leadOf(c).js[0])) };
+}
 function bringSim(E, six, s, seed) {
   const mine = six[s], opp = six[1 - s], items = six.map(keys => E.simItems(keys, 's'));
-  const mp = planOf(E, mine, opp), top = mp.combos[0], lead0 = mp.pick.js[0], op = planOf(E, opp, mine);
-  const cands = [lead0, ...top.idx.filter(j => j !== lead0)].map(l => leadFirst(top, l)).concat(mp.combos.slice(1, BSIM_C).map(c => leadFirst(c, mp.leadOf(c).js[0])));
-  const scs = op.combos.slice(0, BSIM_SC).map(c => leadFirst(c, op.leadOf(c).js[0]));
-  // 這次選角的場次共用計算快取（我方固定第 0 方、每隻的配招道具固定）；每場複製一份 ctx 物件，推演的同速輪流（ctx.flip）不帶到下一場
+  const { cands, scs } = bsimSets(E, mine, opp);
+  // 這次選角的場次共用計算快取（我方固定第 0 方、每隻的配招道具固定）
   const shared = E.simCtx('s');
   const sc = cands.map(js => {
     let t = 0;
     scs.forEach((oj, r) => {
-      for (let i = 0; i < BSIM_K; i++) {
-        const ctx = { ...shared }, rnd = E.simRng(E.simHash(`bring:${seed}:${s}:${r}:${i}`)), pick = (c, x, hit) => E.simGreedyPick(ctx, c, x, hit);
-        const st = E.simStart([[js, mine, items[s]], [oj, opp, items[1 - s]]].map(([idx, keys, its], x) => ({ mons: idx.map(j => E.simMon(keys[j], undefined, its[j], x, 's')) })), false);
-        for (;;) {
-          const ph = E.simPhase(st);
-          if (ph === 'over') break;
-          const a = E.simDecide(ctx, st, ph, rnd);
-          if (ph === 'turn') E.simTurn(ctx, st, a, rnd, 0, pick); else E.simReplace(st, a, rnd);
-        }
-        const w = E.simWinner(st);
-        t += w === 0 ? 1 : w === 1 ? 0 : 0.5;
-      }
+      for (let i = 0; i < BSIM_K; i++) t += fastGame(E, shared, [[js, mine, items[s]], [oj, opp, items[1 - s]]], `bring:${seed}:${s}:${r}:${i}`);
     });
     return t / (scs.length * BSIM_K);
   });
   const at = sc.indexOf(Math.max(...sc));
   return { js: cands[at], at, sc: sc.map(r3) };
+}
+// ---------- 看不到對手還沒出場的後排（2026-11-19 使用者定的規則；隊伍 6 的局，AI 決策、bringSim、bringmx、mc／audit 的實打都照這個） ----------
+// 選角後雙方只知道對方帶的 3 隻裡出場過的（M.out）；決策時對手還沒出場的後排換成猜的（viewOf）。
+// 一場的資訊 H＝{ six 雙方 6 隻, js 雙方帶的（six 的索引，順序同 st.sd[s].mons）, sides[o]＝{ P 第 o 方 6 隻照出戰選角（看得到對方 6 隻）的 bringPlan,
+// items 第 o 方 6 隻的道具（simItems，同實際帶的）, lead 各組合的先發（leadOf）} }；同兩隊的 sides 共用（HID_SIDES）
+const HID_SIDES = new Map();
+function hideOf(E, six, js) {
+  const key = six.map(x => x.join()).join('|');
+  if (!HID_SIDES.has(key)) HID_SIDES.set(key, [0, 1].map(o => { const P = planOf(E, six[o], six[1 - o]); return { P, items: E.simItems(six[o], 's'), lead: P.combos.map(c => P.leadOf(c).js[0]) }; }));
+  return { six, js, sides: HID_SIDES.get(key) };
+}
+// 第 s 方看到的局面：對手（1-s）還沒出場過的後排換成猜的。猜法同網頁推演的 simOppRoster.guess，多了「出場過的不只先發」：
+// 對手的帶法照出戰選角排名，取包含所有出場過的、而且會派實際先發當先發（leadOf）的排名最高那種（沒有就取包含出場過的、排名最高的）。
+// 猜的配招同 Showdown 常見、道具照對手 6 隻分配（和真的同規則）、滿 HP；猜中的留在原位（就是真的那隻，沒出場過所以沒變過），其他沒出場的位置依序放猜的。
+// 沒有沒出場的、或全部猜中，回傳原局面 st（同一個物件）；有換才是複本
+function viewOf(E, st, s, H) {
+  if (!H) return st;
+  const o = 1 - s, mons = st.sd[o].mons, js = H.js[o], X = H.sides[o];
+  const hid = mons.map((M, k) => M.out ? -1 : k).filter(k => k >= 0);
+  if (!hid.length) return st;
+  const seen = js.filter((_, k) => mons[k].out), ok = c => seen.every(j => c.idx.includes(j));
+  const c = X.P.combos.find((c, r) => ok(c) && X.lead[r] === js[0]) || X.P.combos.find(ok);
+  const guess = c.idx.filter(j => !seen.includes(j)), wrong = hid.filter(k => !guess.includes(js[k]));
+  if (!wrong.length) return st;
+  const rest = guess.filter(j => !hid.some(k => js[k] === j)), v = E.simClone(st);
+  wrong.forEach((k, n) => { v.sd[o].mons[k] = E.simMon(H.six[o][rest[n]], undefined, X.items[rest[n]], o, 's'); });
+  return v;
+}
+// 雙方各自照自己看到的局面用快速（ply1）選；兩邊看到的都和真的一樣時算一次（同改前）
+function decideHid(E, ctx, st, ph, rnd, H) {
+  const v0 = viewOf(E, st, 0, H), v1 = viewOf(E, st, 1, H);
+  if (v0 === st && v1 === st) return E.simDecide(ctx, st, ph, rnd);
+  return [E.simDecide(ctx, v0, ph, rnd)[0], E.simDecide(ctx, v1, ph, rnd)[1]];
+}
+// 雙方快速（ply1）照亂數打一場（bringSim、bringmx 用；看不到對手沒出場的後排，見 viewOf）：sides＝[[帶的隊伍索引（先發排第一）, 6 隻 key, 6 隻的道具], 對手的同樣三項]，
+// 亂數種子＝simHash(seedStr)。shared＝共用的計算快取，每場複製一份 ctx 物件（推演的同速輪流 ctx.flip 不帶到下一場）。回傳第 0 方的分數（贏 1、平手 0.5）
+function fastGame(E, shared, sides, seedStr) {
+  const ctx = { ...shared }, rnd = E.simRng(E.simHash(seedStr)), pick = (c, x, hit) => E.simGreedyPick(ctx, c, x, hit);
+  const st = E.simStart(sides.map(([idx, keys, its], x) => ({ mons: idx.map(j => E.simMon(keys[j], undefined, its[j], x, 's')) })), false);
+  const H = hideOf(E, sides.map(x => x[1]), sides.map(x => x[0]));
+  for (;;) {
+    const ph = E.simPhase(st);
+    if (ph === 'over') break;
+    const a = decideHid(E, ctx, st, ph, rnd, H);
+    if (ph === 'turn') E.simTurn(ctx, st, a, rnd, 0, pick); else E.simReplace(st, a, rnd);
+  }
+  const w = E.simWinner(st);
+  return w === 0 ? 1 : w === 1 ? 0 : 0.5;
+}
+// 隊伍 6 的新局：AI（第 1 方）現在就用模擬選好帶法（bsim 記選了第幾個候補與各候補得分率），第 0 方的等 bring；more＝其他要記的欄位
+function newSix(T, seed, ai, more) {
+  console.log('AI 用模擬選帶法中（約 1～3 分鐘）…');
+  const b = bringSim(engine(), T, 1, seed);
+  return { seed, ai, ...more, six: T, pick: [null, b.js], bsim: { at: b.at, sc: b.sc }, d: [] };
+}
+
+// ---------- 指定隊伍（pool、teams） ----------
+const famOf = (E, k) => E.MON[k].base || k;
+// 隊伍 keys 的問題（錯誤訊息陣列，沒問題是空的）：6 隻、資料裡有、單打有使用率統計（模擬用常見配置，沒統計就沒有招式）、
+// 同家族不重複、超級進化最多 1 隻（模擬沒有處理「一場只能超級進化一隻」，同隨機組隊 team2）
+function teamErrs(E, keys) {
+  const errs = [], ok = keys.filter(k => E.MON[k]);
+  if (keys.length !== 6) errs.push(`要 6 隻，收到 ${keys.length} 隻`);
+  keys.filter(k => !E.MON[k]).forEach(k => errs.push(`沒有「${k}」（key 照 pool 列的寫）`));
+  ok.forEach(k => {
+    if (!(E.MON[k].rank.s > 0)) errs.push(`${E.MON[k].zh}（${k}）單打沒有使用率統計（沒有常見配置）`);
+    else if (!E.simMon(k, undefined, undefined, 0, 's').moves.length) errs.push(`${E.MON[k].zh}（${k}）模擬沒有能用的招式`);
+  });
+  ok.forEach((k, i) => { const j = ok.findIndex(x => famOf(E, x) === famOf(E, k)); if (j < i) errs.push(`${E.MON[ok[j]].zh} 和 ${E.MON[k].zh} 同家族`); });
+  const megas = ok.filter(k => E.MON[k].base);
+  if (megas.length > 1) errs.push(`超級進化最多 1 隻，收到 ${megas.map(k => E.MON[k].zh).join('、')}`);
+  return errs;
+}
+const keysArg = x => String(x || '').split(',').map(k => k.trim()).filter(Boolean);
+// pool：單打前 top 名的寶可夢，或檢查隊伍 keys（印實際會帶的道具）
+function pool(top, keys) {
+  const E = engine(), ctx = E.simCtx('s');
+  if (keys) {
+    const errs = teamErrs(E, keys);
+    if (errs.length) throw new Error(errs.join('\n'));
+  }
+  const ks = keys || E.MONS.filter(m => m.rank.s > 0 && m.rank.s <= top).sort((x, y) => x.rank.s - y.rank.s).map(m => m.key);
+  const items = keys ? E.simItems(keys, 's') : [], mons = ks.map((k, j) => E.simMon(k, undefined, keys ? items[j] : undefined, 0, 's'));
+  const st = flatSt(E, [mons, mons.slice(0, 1)]), out = [];
+  out.push(keys ? '===== 隊伍檢查：沒問題（道具是實際會帶的：同一隊不重複，撞到的換下一個常帶的；超級進化帶自己的超級石） ====='
+    : `===== 單打前 ${top} 名（排名＝Showdown 單打使用率；招式、特性、道具、點數性格固定是模擬用的常見配置，不能改） =====`);
+  if (!keys) out.push('（組隊限制：6 隻、同家族不重複（超級進化和原型同家族）、超級進化最多 1 隻；同一隊道具不重複，撞到常帶道具的會換成下一個常帶的）');
+  mons.forEach(M => {
+    const m = E.MON[M.key], spd = E.simSpeed(ctx, st, M);
+    const mv = M.moves.map(k => { const x = E.MOVES[k]; return `${x[0]}（${tz(E, x[1])}／${CAT_ZH[x[2]] || x[2]}${x[3] ? '／' + x[3] : ''}${(x[6] ?? 100) < 100 ? '／命中 ' + x[6] : ''}）`; });
+    out.push(`#${m.rank.s} ${M.key} ${m.zh}（${m.types.map(t => tz(E, t)).join('／')}）${m.base ? '【超級進化】' : ''}種族值 ${m.bs.join('/')}（合計 ${m.bs.reduce((t, x) => t + x, 0)}）｜速度 ${spd}`);
+    out.push(`    特性 ${abName(E, M.b.ab)}：${(descOf(E.ABILS, M.b.ab) || ABIL_NOTE[M.b.ab]?.[1] || '（沒有說明）').slice(0, 60)}｜道具 ${M.item ? E.ITEMS?.[M.item]?.[0] || M.item : m.base ? '超級石' : '無'}`);
+    out.push(`    招式：${mv.join('、')}`);
+  });
+  console.log(out.join('\n'));
 }
 // 雙方帶出場的 { keys 寶可夢 key（先發排第一）, items 道具 }：隊伍 6 的局照 G.pick（G.six 的索引），道具照 6 隻分配（同一隊不重複）再取帶的；
 // 隊伍 3 的局是 G.T，道具照 3 隻分配
@@ -110,22 +209,24 @@ function lineup(E, G) {
 }
 
 // ---------- AI 在一個局面的選擇 ----------
-// 第 1 方照 G.ai 選（亂數種子＝局面編號，重播不重算）；同時存下同一次計算給第 0 方的建議（樹搜尋的出法比例與各選項評分）和快速（ply1）的建議，賽後 review 用
+// 第 1 方照 G.ai 選（亂數種子＝局面編號，重播不重算）；同時存下給第 0 方的建議（樹搜尋的出法比例與各選項評分）和快速（ply1）的建議，賽後 review 用
 const r3 = x => Math.round(x * 1000) / 1000;
 // v＝[第 0 方選項][第 1 方選項] 的分數（第 0 方角度）；第 0 方各選項對「第 1 方照 p1 出」的分數
 const rowVal = (v, p1) => v.map(r => r.reduce((t, x, j) => t + x * p1[j], 0));
+// 隊伍 6 的局看不到對手沒出場的後排（viewOf）：AI 照自己看到的局面選（D.sug 是 AI 看到的，mc／audit 照它抽雙方的出法）；
+// 雙方看到的不一樣時，給玩家的建議另外用玩家看到的局面算一次（D.me＝{ opts, p, val } 只有玩家那一方），快速的建議也用玩家看到的
 function decideAI(E, st, phase, G, di) {
-  const [algo, n] = G.ai.split(':'), rnd = E.simRng((G.seed ^ Math.imul(0x9e3779b1, di + 1)) >>> 0), t0 = Date.now();
-  const out = algo === 'tree' ? E.simSearch(E.simCtx('s'), st, phase, +n || 400, rnd, true) : E.simDecide(E.simCtx('s'), st, phase, rnd, true);
+  const [algo, n] = G.ai.split(':'), seedOf = k => E.simRng((G.seed ^ Math.imul(0x9e3779b1, di + 1) ^ k) >>> 0), t0 = Date.now();
+  const H = G.six ? hideOf(E, G.six, G.pick) : null, v1 = viewOf(E, st, 1, H), v0 = viewOf(E, st, 0, H);
+  const run = (v, rnd) => algo === 'tree' ? E.simSearch(E.simCtx('s'), v, phase, +n || 400, rnd, true) : E.simDecide(E.simCtx('s'), v, phase, rnd, true);
+  // ply1 的 v 是 simValue（−1.5～1.5），換成 0～1 和樹搜尋一樣
+  const sugOf = x => { const v = algo === 'tree' ? x.v : x.v.map(r => r.map(y => (y + 1.5) / 3)); return { opts: x.opts.map(os => os.map(E.simKey)), p: x.p.map(p => p.map(r3)), val: rowVal(v, x.p[1]).map(r3) }; };
+  const out = run(v1, seedOf(0));
   const D = { ai: E.simKey(out[1]), ms: Date.now() - t0 };
-  const x = out.stats;
-  if (x) {
-    // ply1 的 v 是 simValue（−1.5～1.5），換成 0～1 和樹搜尋一樣
-    const v = algo === 'tree' ? x.v : x.v.map(r => r.map(y => (y + 1.5) / 3));
-    D.sug = { opts: x.opts.map(os => os.map(E.simKey)), p: x.p.map(p => p.map(r3)), val: rowVal(v, x.p[1]).map(r3) };
-  }
+  if (out.stats) D.sug = sugOf(out.stats);
+  if (v0 !== v1) { const x = run(v0, seedOf(1)).stats; if (x) { const y = sugOf(x); D.me = { opts: y.opts[0], p: y.p[0], val: y.val }; } }
   if (algo !== 'ply1') {
-    const q = E.simDecide(E.simCtx('s'), st, phase, null, true);
+    const q = E.simDecide(E.simCtx('s'), v0, phase, null, true);
     if (q.stats) D.ply1 = { opts: q.stats.opts[0].map(E.simKey), p: q.stats.p[0].map(r3) };
   }
   return D;
@@ -262,8 +363,8 @@ const abName = (E, k) => E.abilZh(k) || ABIL_NOTE[k]?.[0] || k;
 const ABIL_ADD = { 'thermal-exchange': '也不會陷入灼傷（資料的說明沒寫，模擬有算：鬼火等一定失敗）' };
 // 滿 HP 才發動的（氣勢披帶、結實）：不滿 HP 時標出來
 const fullOnly = M => M.hp < M.max ? '（不是滿 HP，現在不會發動）' : '';
-// pre＝選角時的預覽（沒有誰在場上，不標場上／後排）
-function monBlock(E, ctx, st, s, i, pre = false) {
+// pre＝選角時的預覽（沒有誰在場上，不標場上／後排）；hide＝對手還沒出場過的後排看不到（隊伍 6 的局），傷害不列打牠們的
+function monBlock(E, ctx, st, s, i, pre = false, hide = false) {
   const M = st.sd[s].mons[i], act = !pre && st.sd[s].act === i;
   if (M.hp <= 0) return [`  [${i}] ${nameOf(E, M)}：倒下`];
   const boost = Object.entries(M.st).filter(([, v]) => v).map(([k, v]) => `${STAT_ZH[k] || k}${v > 0 ? '+' : ''}${v}`).join(' ');
@@ -278,7 +379,7 @@ function monBlock(E, ctx, st, s, i, pre = false) {
   const extra = [M.lock && `講究鎖住${E.MOVES[M.lock]?.[0]}`, M.chg && `蓄力中${E.MOVES[M.chg]?.[0]}`, M.rech && '下回合要休息', act && M.last && `上一招${E.simMoveZh(M.last)}`,
     ...(act ? volText(E, M) : [])].filter(Boolean);
   if (extra.length) L.push(`      狀態：${extra.join('、')}`);
-  const foes = st.sd[1 - s].mons.map((D, j) => [D, j]).filter(([D]) => D.hp > 0);
+  const foes = st.sd[1 - s].mons.map((D, j) => [D, j]).filter(([D]) => D.hp > 0 && (!hide || D.out));
   // 戰鬥切換：自己出攻擊招時照刀劍形態算；對手是戰鬥切換的，盾牌、刀劍兩種形態都列（牠先出招就變刀劍形態挨打）
   const myForms = stanceForms(E, M), atk = myForms ? myForms[1] : M;
   // 對手後排換上來會先吃場地傷害（隱形岩、撒菱…）的：在換完的局面複本上再算一次（HP 變少、氣勢披帶／結實／多重鱗片可能失效、威嚇等出場效果也算進去）
@@ -347,7 +448,14 @@ function show(r, G) {
   }
   out.push(`【場地】${fieldText(E, st)}`);
   out.push(DMG_NOTE);
-  ['我方（你）', '對手（AI）'].forEach((who, s) => { out.push(`【${who}】`); st.sd[s].mons.forEach((_, i) => out.push(...monBlock(E, ctx, st, s, i))); });
+  // 隊伍 6 的局：對手（AI）還沒出場過的後排不列（看不到帶了誰），只標還有幾隻
+  const hide = !!G.six;
+  ['我方（你）', '對手（AI）'].forEach((who, s) => {
+    out.push(`【${who}】`);
+    st.sd[s].mons.forEach((M, i) => { if (!(hide && s === 1 && !M.out)) out.push(...monBlock(E, ctx, st, s, i, false, hide)); });
+    const n = hide && s === 1 ? st.sd[1].mons.filter(M => !M.out).length : 0;
+    if (n) out.push(`  （6 隻裡還有 ${n} 隻沒出場）`);
+  });
   // 補位時場上有倒下的，速度比較沒有意義，不列
   if (r.phase === 'turn') {
     const a = E.simSpeed(ctx, st, st.sd[0].mons[st.sd[0].act]), b = E.simSpeed(ctx, st, st.sd[1].mons[st.sd[1].act]);
@@ -367,13 +475,18 @@ function show(r, G) {
   out.push('（選擇編號是整局的局面編號；只有 AI 要選的局面（例如 AI 補位）不會給你看，所以編號會跳）');
   return out.join('\n');
 }
-// 選角：雙方 6 隻（第 0 方的角度），每隻的配置、招式對對方每一隻的傷害（同局面的格式）。
-// 雙方 6 隻排成一個局面來算：simStart 開局時第一隻發動的出場效果（開天氣場地、變身、種子等）都不要，換回剛做好的寶可夢、清掉天氣場地
-function preview(G, file) {
-  const E = engine(), ctx = E.simCtx('s'), mons = G.six.map((six, s) => { const items = E.simItems(six, 's'); return six.map((k, j) => E.simMon(k, undefined, items[j], s, 's')); });
+// 雙方的寶可夢 mons（[第 0 方, 第 1 方]，simMon）排成一個沒人出過場的局面（選角預覽、pool 用）：simStart 開局時第一隻發動的出場效果
+// （開天氣場地、變身、種子等）都不要，換回剛做好的寶可夢、清掉天氣場地
+function flatSt(E, mons) {
   const st = E.simStart(mons.map(ms => ({ mons: ms })), false, []);
   st.sd.forEach((x, s) => { x.mons = mons[s]; });
   st.wx = st.ter = null;
+  return st;
+}
+// 選角：雙方 6 隻（第 0 方的角度），每隻的配置、招式對對方每一隻的傷害（同局面的格式）
+function preview(G, file) {
+  const E = engine(), ctx = E.simCtx('s'), mons = G.six.map((six, s) => { const items = E.simItems(six, 's'); return six.map((k, j) => E.simMon(k, undefined, items[j], s, 's')); });
+  const st = flatSt(E, mons);
   const out = ['===== 選角：雙方各 6 隻，選 3 隻帶出場（第一隻先發） =====',
     `（看得到對手的 6 隻、看不到對手帶哪 3 隻；AI ${G.bsim ? '用模擬比較出戰選角前幾名的帶法再挑' : '照出戰選角的建議帶'}，也看不到你帶誰。帶出場後雙方都看得到對方帶的 3 隻）`,
     DMG_NOTE, '（選角的傷害都是滿 HP、沒有能力變化、沒有天氣場地；出場特性（威嚇、開天氣場地等）沒算）'];
@@ -417,9 +530,10 @@ function review(G) {
   G.d.forEach((D, i) => {
     const n = names[i];
     if (!n || D.auto || D.a == null) return;
-    const me = n.me, sug = D.sug, q = D.ply1;
-    const line = sug ? sug.opts[0].map((k, j) => `${me.get(k) || k} ${(sug.p[0][j] * 100).toFixed(0)}%／評分 ${sug.val[j].toFixed(3)}`).join('　') : '';
-    const top = sug ? sug.opts[0][sug.p[0].indexOf(Math.max(...sug.p[0]))] : null, pq = q ? q.opts[q.p.indexOf(Math.max(...q.p))] : null;
+    // 給玩家的建議：雙方看到的局面不一樣時是用玩家看到的另算的（D.me），一樣時就是 AI 那次樹搜尋算的第 0 方
+    const me = n.me, sug = D.sug, q = D.ply1, my = D.me || (sug && { opts: sug.opts[0], p: sug.p[0], val: sug.val });
+    const line = my ? my.opts.map((k, j) => `${me.get(k) || k} ${(my.p[j] * 100).toFixed(0)}%／評分 ${my.val[j].toFixed(3)}`).join('　') : '';
+    const top = my ? my.opts[my.p.indexOf(Math.max(...my.p))] : null, pq = q ? q.opts[q.p.indexOf(Math.max(...q.p))] : null;
     console.log(`\n#${i} 第 ${n.turn} 回合${n.phase === 'replace' ? '補位' : ''} ${n.st}：你選 ${me.get(D.a)}${D.pin != null ? `（p${D.pin}）` : ''}${top && top !== D.a ? '　★和 AI 建議不同' : ''}`);
     if (D.why) console.log(`  理由：${D.why}`);
     console.log(`  AI 建議你：${line}`);
@@ -434,12 +548,12 @@ function review(G) {
 function mcGame(G, base, i, j, r) {
   const E = engine(), st = E.simClone(base.st), ctx = E.simCtx('s'), rnd = E.simRng(E.simHash(`${G.seed}|${base.di}|${r}`)), pick = (c, s, hit) => E.simGreedyPick(ctx, c, s, hit);
   st.log = null;
-  const acts = [base.O[0][i], base.O[1][j]];
+  const acts = [base.O[0][i], base.O[1][j]], H = G.six ? hideOf(E, G.six, G.pick) : null;
   if (base.phase === 'turn') E.simTurn(ctx, st, acts, rnd, 0, pick); else E.simReplace(st, acts, rnd);
   for (;;) {
     const ph = E.simPhase(st);
     if (ph === 'over') break;
-    const a = E.simDecide(ctx, st, ph, rnd);
+    const a = decideHid(E, ctx, st, ph, rnd, H);
     if (ph === 'turn') E.simTurn(ctx, st, a, rnd, 0, pick); else E.simReplace(st, a, rnd);
   }
   const w = E.simWinner(st);
@@ -460,7 +574,10 @@ function pOf(E, base, s) {
 if (!isMainThread) {
   const { G } = workerData, bases = new Map(), E = engine();
   const baseOf = di => { if (!bases.has(di)) bases.set(di, replay(G, di)); return bases.get(di); };
+  let bmxShared = null;
   parentPort.on('message', t => {
+    // bringmx 的一格（同一個 worker 的格子共用計算快取）
+    if (t.bmx) return parentPort.postMessage({ ...t, sc: bmxCell(E, bmxShared ||= E.simCtx('s'), t) });
     const base = baseOf(t.di);
     if (t.s == null) return parentPort.postMessage({ ...t, sc: mcGame(G, base, t.i, t.j, t.r) });
     const k = E.simDraw(pOf(E, base, 1 - t.s), E.simRng(E.simHash(`${G.seed}|${t.di}|${t.r}|opp`))), sc = mcGame(G, base, t.s ? k : t.j, t.s ? t.j : k, t.r);
@@ -543,25 +660,116 @@ async function audit(G, n, nw, sides) {
   });
 }
 
+// ---------- bringmx：全帶法對打表 ----------
+// 第 s 方要試的帶法 [{ js 隊伍索引（先發排第一）, lab 說明 }]：前 20 個＝出戰選角的 20 種組合照名次（先發照 leadOf），
+// 再加第 1 名組合換另外兩種先發（模擬選帶法 bringSim 的候補都在裡面）、實際帶的（已經有的不重複加；先發不同的寫「第 r 名組合換先發」）
+function bmxBrings(E, G, s) {
+  const mp = planOf(E, G.six[s], G.six[1 - s]), out = mp.combos.map((c, r) => ({ js: leadFirst(c, mp.leadOf(c).js[0]), lab: `第 ${r + 1} 名` }));
+  const add = js => { if (!out.some(x => x.js.join() === js.join())) out.push({ js, lab: `第 ${mp.combos.findIndex(c => js.every(j => c.idx.includes(j))) + 1} 名組合換先發` }); };
+  const top = mp.combos[0];
+  top.idx.forEach(l => add(leadFirst(top, l)));
+  if (G.pick[s]) add(G.pick[s]);
+  return out;
+}
+// 一格：兩隊 t.six 各帶 t.js[0]、t.js[1]（第 0 隊當第 0 方），打 t.n 場；第 i 場的亂數種子 bmx|i（每格同一組＝成對比較），
+// 回傳第 0 隊每場分數 × 2 串成的字串（'2' 贏、'1' 平手、'0' 輸）
+function bmxCell(E, shared, t) {
+  const items = t.six.map(keys => E.simItems(keys, 's'));
+  let out = '';
+  for (let i = 0; i < t.n; i++) out += fastGame(E, shared, t.js.map((js, s) => [js, t.six[s], items[s]]), `bmx|${i}`) * 2;
+  return out;
+}
+// 零和賽局 V（列方的分數 0～1）的均衡：虛擬對局（fictitious play，同 simMix 但次數多、不去掉小比例）跑 n 次。
+// 回傳 { p 列方出法比例, q 欄方出法比例, lo, hi 均衡分數的範圍（列方 p 保證拿到的～欄方 q 最多讓列方拿到的）}
+function solveFP(V, n = 20000) {
+  const m = V.length, k = V[0].length, rc = Array(m).fill(0), cc = Array(k).fill(0), rs = Array(m).fill(0), cs = Array(k).fill(0);
+  let i = 0, j = 0;
+  for (let t = 0; t < n; t++) {
+    rc[i]++; cc[j]++;
+    for (let r = 0; r < m; r++) rs[r] += V[r][j];
+    for (let c = 0; c < k; c++) cs[c] += V[i][c];
+    i = rs.indexOf(Math.max(...rs)); j = cs.indexOf(Math.min(...cs));
+  }
+  const p = rc.map(x => x / n), q = cc.map(x => x / n);
+  return { p, q, lo: Math.min(...q.map((_, c) => p.reduce((t, x, r) => t + x * V[r][c], 0))), hi: Math.max(...V.map(row => row.reduce((t, v, c) => t + v * q[c], 0))) };
+}
+async function bringmx(G, file, n, nw) {
+  const E = engine();
+  if (!G.six) throw new Error('這局是直接 3 對 3（new 的隊伍 3），沒有選角');
+  if (!G.pick[0]) throw new Error('還沒選角：第 0 方先用 bring 選帶誰');
+  // 兩隊排成固定順序（key 串起來比較小的當第 0 隊）：同兩隊交換的局共用同一個檔案；sw＝這局的第 0 方是固定順序的第 1 隊
+  const sw = G.six[0].join() > G.six[1].join(), six = sw ? [G.six[1], G.six[0]] : G.six;
+  const f = path.join(path.dirname(path.resolve(file)), `bmx_${(E.simHash(six.map(x => x.join()).join('|')) >>> 0).toString(16)}.json`);
+  const X = fs.existsSync(f) ? load(f) : { six, cells: {} };
+  const B = [0, 1].map(s => bmxBrings(E, G, s)), Bc = sw ? [B[1], B[0]] : B, ck = (a, b) => `${a.join('')}|${b.join('')}`;
+  const tasks = [];
+  Bc[0].forEach(a => Bc[1].forEach(b => { const key = ck(a.js, b.js); if ((X.cells[key] || '').length < n) tasks.push({ bmx: 1, six, js: [a.js, b.js], n, key }); }));
+  if (tasks.length) {
+    const t0 = Date.now(), step = Math.ceil(tasks.length / 10);
+    let done = 0;
+    console.log(`算 ${tasks.length} 格 × ${n} 場（${nw} 個執行緒；檔案 ${f} 裡已有的格子不重算）…`);
+    await runTasks(G, tasks, nw, m => {
+      X.cells[m.key] = m.sc;
+      if (++done % step && done < tasks.length) return;
+      const sec = (Date.now() - t0) / 1000;
+      console.log(`  ${done}/${tasks.length} 格，${sec.toFixed(0)} 秒，估計還要 ${(sec / done * (tasks.length - done)).toFixed(0)} 秒`);
+      save(f, X);
+    });
+  }
+  // V[s][x][y]＝第 s 方帶 B[s][x]、對手帶 B[1-s][y] 時第 s 方的得分率（格子裡的場數都用）
+  const mA = str => [...str].reduce((t, c) => t + +c, 0) / (2 * str.length);
+  const V0 = B[0].map(a => B[1].map(b => sw ? 1 - mA(X.cells[ck(b.js, a.js)]) : mA(X.cells[ck(a.js, b.js)])));
+  const V = [V0, B[1].map((_, y) => B[0].map((_, x) => 1 - V0[x][y]))], eq = solveFP(V0), mix = [eq.p, eq.q];
+  const pc0 = x => (x * 100).toFixed(0) + '%', zh3 = (s, js) => js.map(j => E.MON[G.six[s][j]].zh).join('、');
+  console.log(`\n全帶法對打表：玩家（第 0 方）${B[0].length} 種 × AI（第 1 方）${B[1].length} 種帶法，每格 ${n} 場（雙方快速 ply1；每格得分率的標準誤約 ${(50 / Math.sqrt(n)).toFixed(0)} 點）`);
+  console.log(`均衡（把對打表當零和賽局）：玩家得分率 ${pc0(eq.lo)}～${pc0(eq.hi)}`);
+  [0, 1].forEach(s => {
+    const o = 1 - s, Vs = V[s], q = mix[o], who = s ? 'AI（第 1 方）' : '玩家（第 0 方）';
+    const S = bsimSets(E, G.six[s], G.six[o]), at = (t, js) => B[t].findIndex(b => b.js.join() === js.join());
+    const cand = S.cands.map(js => at(s, js)), guess = S.scs.map(js => at(o, js)), actO = at(o, G.pick[o]), act = at(s, G.pick[s]);
+    const R = B[s].map((b, x) => ({ x, b, act: Vs[x][actO], eq: Vs[x].reduce((t, v, y) => t + v * q[y], 0), guess: mean(guess.map(y => Vs[x][y])),
+      all: mean(Vs[x].slice(0, 20)), worst: Math.min(...Vs[x].slice(0, 20)), p: mix[s][x] }));
+    const best = f => R.reduce((b, r) => f(r) > f(b) ? r : b);
+    // 選法：照模擬選帶法（候補 6 種、猜的對手 5 種平均；這裡每格 n 場，實際選角每格 16 場）、候補放寬到全部、對手放寬到 20 種、最差最好、均衡比例最高
+    const rules = [['現在的模擬選帶法（候補 6 種 × 猜的 5 種平均）', best(r => cand.includes(r.x) ? r.guess : -1)], ['候補全部 × 猜的 5 種平均', best(r => r.guess)],
+      ['候補全部 × 對手 20 種平均', best(r => r.all)], ['候補全部 × 最差的那種最好（保守）', best(r => r.worst)], ['均衡出法比例最高', best(r => r.p)]];
+    console.log(`\n【${who}】隊伍 ${zh3(s, G.six[s].map((_, j) => j))}`);
+    console.log(`  實際帶 ${zh3(s, G.pick[s])}（${B[s][act].lab}）${s ? `；選角時記下的模擬選帶法：第 ${G.bsim.at + 1} 個候補` : ''}`);
+    console.log(`  對手實際帶 ${zh3(o, G.pick[o])}（${B[o][actO].lab}）${guess.includes(actO) ? '：在猜的對手帶法 5 種裡' : '：★不在猜的對手帶法 5 種裡'}`);
+    console.log(`  猜的對手帶法：${guess.map(y => `${zh3(o, B[o][y].js)}（${B[o][y].lab}）`).join('｜')}`);
+    console.log(`  對手的均衡出法：${q.map((x, y) => [x, y]).filter(([x]) => x >= 0.03).sort((a, b) => b[0] - a[0]).map(([x, y]) => `${zh3(o, B[o][y].js)} ${pc0(x)}`).join('｜')}`);
+    console.log('  各選法挑的帶法（對對手實際帶的｜對對手的均衡出法）：');
+    rules.forEach(([name, r]) => console.log(`    ${name}：${zh3(s, r.b.js)}（${r.b.lab}）${pc0(r.act)}｜${pc0(r.eq)}`));
+    const show = new Set([...R.slice().sort((a, b) => b.eq - a.eq).slice(0, 10).map(r => r.x), act, ...cand, ...rules.map(([, r]) => r.x)]);
+    console.log('  帶法（照「對均衡」排）：對實際｜對均衡｜對猜的 5 種平均｜對 20 種平均｜最差｜均衡比例');
+    R.filter(r => show.has(r.x)).sort((a, b) => b.eq - a.eq).forEach(r => console.log(`    ${zh3(s, r.b.js)}（${r.b.lab}${cand.includes(r.x) ? '・候補' : ''}）：`
+      + `${pc0(r.act)}｜${pc0(r.eq)}｜${pc0(r.guess)}｜${pc0(r.all)}｜${pc0(r.worst)}｜${pc0(r.p)}${r.x === act ? '　← 實際帶的' : ''}`));
+  });
+}
+
 async function main() {
   const [mode, file, ...a] = process.argv.slice(2);
-  if (!file) throw new Error('用法見 tools/sim_play.js 開頭：new／bring／show／go／review／mc／audit');
+  if (mode === 'pool') return pool(+(file || 60), a[0] ? keysArg(a[0]) : null);
+  if (!file) throw new Error('用法見 tools/sim_play.js 開頭：new／teams／pool／bring／show／go／review／mc／audit／bringmx');
+  const aiOk = ai => { if (!/^(ply1|tree:\d+)$/.test(ai)) throw new Error(`AI 寫 ply1 或 tree:次數（例如 tree:400），收到「${ai}」`); return ai; };
   if (mode === 'new') {
-    const seed = +(a[0] || 20261118), ai = a[1] || 'tree:400', top = +(a[2] || 60), size = +(a[3] || 6), swap = a[4] === 'swap';
-    if (!/^(ply1|tree:\d+)$/.test(ai)) throw new Error(`AI 寫 ply1 或 tree:次數（例如 tree:400），收到「${ai}」`);
+    const seed = +(a[0] || 20261118), ai = aiOk(a[1] || 'tree:400'), top = +(a[2] || 60), size = +(a[3] || 6), swap = a[4] === 'swap';
     if (![3, 6].includes(size)) throw new Error(`隊伍寫 6（各 6 隻選 3 隻）或 3（直接 3 對 3），收到「${a[3]}」`);
     if (a[4] && !swap) throw new Error(`第 5 個參數只能寫 swap（兩隊交換），收到「${a[4]}」`);
     fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
     const T = team2(seed, top, size);
     if (swap) T.reverse();
-    // 隊伍 6：six＝雙方 6 隻，pick＝雙方帶的（six 的索引，先發排第一；AI 的現在就用模擬選好（bsim 記選了第幾個候補與各候補得分率），第 0 方的等 bring）
-    let G;
-    if (size === 6) {
-      console.log('AI 用模擬選帶法中（約 1～3 分鐘）…');
-      const b = bringSim(engine(), T, 1, seed);
-      G = { seed, ai, top, six: T, pick: [null, b.js], bsim: { at: b.at, sc: b.sc }, d: [] };
-    } else G = { seed, ai, top, T, d: [] };
+    // 隊伍 6：six＝雙方 6 隻，pick＝雙方帶的（six 的索引，先發排第一）
+    const G = size === 6 ? newSix(T, seed, ai, { top }) : { seed, ai, top, T, d: [] };
     if (swap) G.swap = true;
+    save(file, G);
+    advance(file, G);
+  } else if (mode === 'teams') {
+    const T = [keysArg(a[0]), keysArg(a[1])], seed = +(a[2] || 20261118), ai = aiOk(a[3] || 'tree:400'), E = engine();
+    const errs = T.flatMap((keys, s) => teamErrs(E, keys).map(e => `第 ${s} 方的隊伍：${e}`));
+    if (errs.length) throw new Error(errs.join('\n'));
+    fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+    const G = newSix(T, seed, ai, {});
     save(file, G);
     advance(file, G);
   } else if (mode === 'bring') {
@@ -599,5 +807,9 @@ async function main() {
     const G = load(file), n = +(a[0] || 60), nw = Math.max(1, Math.min(+(a[1] || 4), os.cpus().length - 1)), sides = a[2] === 'all' ? [1, 0] : [1];
     if (!n || a[2] && !['ai', 'all'].includes(a[2])) throw new Error('用法：node tools/sim_play.js audit 檔案 [每個選項場數 60] [執行緒 4] [ai／all]');
     await audit(G, n, nw, sides);
-  } else throw new Error('用法見 tools/sim_play.js 開頭：new／bring／show／go／review／mc／audit');
+  } else if (mode === 'bringmx') {
+    const n = +(a[0] || 50), nw = Math.max(1, Math.min(+(a[1] || 6), os.cpus().length - 1));
+    if (!Number.isInteger(n) || n < 1) throw new Error('用法：node tools/sim_play.js bringmx 檔案 [每格場數 50] [執行緒 6]');
+    await bringmx(load(file), file, n, nw);
+  } else throw new Error('用法見 tools/sim_play.js 開頭：new／teams／pool／bring／show／go／review／mc／audit／bringmx');
 }
