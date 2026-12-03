@@ -87,7 +87,7 @@ const SIM_SEC = {
   'psychic': [{ c: 10, d: { spd: -1 } }], 'pyro-ball': [{ c: 10, s: 'brn' }], 'razor-shell': [{ c: 50, d: { def: -1 } }],
   'rock-slide': [{ c: 20, fl: 1 }], 'rock-tomb': [{ c: 100, d: { spe: -1 } }], 'scald': [{ c: 30, s: 'brn' }],
   'scorching-sands': [{ c: 30, s: 'brn' }], 'shadow-ball': [{ c: 20, d: { spd: -1 } }], 'shell-side-arm': [{ c: 20, s: 'psn' }],
-  'sludge-bomb': [{ c: 30, s: 'psn' }], 'sludge-wave': [{ c: 10, s: 'psn' }], 'snarl': [{ c: 100, d: { spa: -1 } }],
+  'sludge-bomb': [{ c: 30, s: 'psn' }], 'sludge-wave': [{ c: 10, s: 'psn' }], 'snarl': [{ c: 100, d: { spa: -1 } }], 'snore': [{ c: 30, fl: 1 }],
   'spirit-break': [{ c: 100, d: { spa: -1 } }], 'struggle-bug': [{ c: 100, d: { spa: -1 } }], 'thunder': [{ c: 30, s: 'par' }],
   'thunder-fang': [{ c: 10, s: 'par' }, { c: 10, fl: 1 }], 'thunder-punch': [{ c: 10, s: 'par' }], 'thunderbolt': [{ c: 10, s: 'par' }],
   'triple-arrows': [{ c: 50, d: { def: -1 } }, { c: 30, fl: 1 }], 'trop-kick': [{ c: 100, d: { atk: -1 } }], 'upper-hand': [{ c: 100, fl: 1 }],
@@ -123,14 +123,19 @@ const SIM_MULTIACC = new Set(['population-bomb', 'triple-axel']);
 // 沒打中（沒命中、被守住、沒有效果、對手在地底等）自己扣最大 HP 的一半（Showdown hasCrashDamage／onMoveFail；特性魔法防守不受）
 const SIM_CRASH = new Set(['high-jump-kick', 'supercell-slam', 'axe-kick']);
 // 使用限制（Showdown）：擊掌奇襲、迎頭一擊只有上場後第一回合能用（onTry）；大爆炸、自爆、薄霧炸裂用了就倒下（selfdestruct always）；
-// 破壞光線等打中後下一回合不能動（recharge）；日光束、日光刃、電光束、挖洞、潛靈奇襲先蓄力一回合（charge；
-// 日光束、日光刃晴天、電光束下雨時不用蓄力，見 SIM_CHARGE_WX；挖洞、潛靈奇襲蓄力時打不到；電光束特攻 +1）；預知未來兩回合後才打中；急速折返等打完換人（selfSwitch）；
+// 破壞光線等打中後下一回合不能動（recharge）；日光束、日光刃、電光束、挖洞、潛水、潛靈奇襲先蓄力一回合（charge；
+// 日光束、日光刃晴天、電光束下雨時不用蓄力，見 SIM_CHARGE_WX；挖洞、潛水、潛靈奇襲蓄力時打不到（例外見 SIM_HIDE_HIT）；電光束特攻 +1）；預知未來兩回合後才打中；急速折返等打完換人（selfSwitch）；
 // 龍尾、巴投打中後強制對手換人（forceSwitch）；高速旋轉、晶光轉轉打中後清掉自己這邊的撒菱類（onAfterHit）
 const SIM_FIRST = new Set(['fake-out', 'first-impression']);
 const SIM_BOOM = new Set(['explosion', 'self-destruct', 'misty-explosion']);
 const SIM_RECHARGE = new Set(['hyper-beam', 'giga-impact', 'hydro-cannon', 'rock-wrecker', 'meteor-assault', 'blast-burn']);
-const SIM_CHARGE = new Set(['solar-beam', 'solar-blade', 'electro-shot', 'dig', 'phantom-force']);
-const SIM_HIDE = new Set(['dig', 'phantom-force']);
+const SIM_CHARGE = new Set(['solar-beam', 'solar-blade', 'electro-shot', 'dig', 'dive', 'phantom-force']);
+const SIM_HIDE = new Set(['dig', 'dive', 'phantom-force']);
+// 躲起來時打得到、傷害 ×2 的招式（Showdown dig／dive condition 的 onInvulnerability、onSourceModifyDamage；地震打地底、衝浪和潮旋打水裡，
+// magnitude 資料裡沒有）；挖洞、潛水躲起來時也不吃沙暴（onImmunity sandstorm），潛靈奇襲都沒有
+const SIM_HIDE_HIT = { dig: ['earthquake'], dive: ['surf', 'whirlpool'] };
+const simHideHit = (T, k) => !!T.hide && !!SIM_HIDE_HIT[T.chg]?.includes(k);
+const simHideZh = T => T.chg === 'dig' ? '在地底' : T.chg === 'dive' ? '在水裡' : '消失了';
 const SIM_PIVOT = new Set(['u-turn', 'volt-switch', 'flip-turn']);
 const SIM_PHAZE = new Set(['dragon-tail', 'circle-throw']);
 const SIM_SPIN = new Set(['rapid-spin', 'mortal-spin']);
@@ -297,32 +302,41 @@ const SIM_SUP = {
   screech: { kind: 'debuff', d: { def: -2 }, sub: 1, ...SIM_FOE }, 'cotton-spore': { kind: 'debuff', d: { spe: -2 }, pw: 1, ...SIM_FOE },
   sing: { kind: 'status', x: 'slp', sub: 1, ...SIM_FOE }, flatter: { kind: 'swagger', d: { spa: 1 }, ...SIM_FOE },
   'worry-seed': { kind: 'simple', ab: 'insomnia', ...SIM_FOE }, 'spicy-extract': { kind: 'spicy', d: { atk: 2, def: -2 }, ...SIM_FOE },
-  'guard-swap': { kind: 'gswap', tgt: 1, f: 1, sub: 1 }, 'power-split': { kind: 'psplit', ks: [1, 3], tgt: 1, f: 1 }, 'guard-split': { kind: 'psplit', ks: [2, 4], tgt: 1, f: 1 },
+  'guard-swap': { kind: 'gswap', ks: ['def', 'spd'], tgt: 1, f: 1, sub: 1 }, 'power-split': { kind: 'psplit', ks: [1, 3], tgt: 1, f: 1 }, 'guard-split': { kind: 'psplit', ks: [2, 4], tgt: 1, f: 1 },
   'reflect-type': { kind: 'rtype', tgt: 1, f: 1, sub: 1 }, 'court-change': { kind: 'court' }, gravity: { kind: 'gravity' }, 'magic-room': { kind: 'mroom' },
   'fairy-lock': { kind: 'flock' }, ingrain: { kind: 'ingrain' }, 'magnetic-flux': { kind: 'flux', b: { def: 1, spd: 1 } }, electrify: { kind: 'electrify', tgt: 1, f: 1 },
   torment: { kind: 'torment', sub: 1, ...SIM_FOE }, 'stuff-cheeks': { kind: 'cheeks', b: { def: 2 } }, attract: { kind: 'attract', sub: 1, ...SIM_FOE },
   'sleep-talk': { kind: 'sleeptalk' },
+  // 2026-12-03 換成 Showdown 11 月統計後新進常用招式表的（Showdown data/moves.ts，冠軍版 mod 沒改；金屬音命中 85→100 是 1.3.0，照資料）：
+  //   trap 黑色目光：對手不能換人（同縫影的 v.shackle：用的那隻還在場上才困得住；幽靈屬性、已經被困住的失敗；必中、守住擋不住）｜
+  //   gswap 的 ks＝交換哪幾項的能力變化（力量互換：攻擊、特攻）｜ptrick 力量戲法：自己的攻擊、防禦能力值對調（v.raw＋v.ptrick，再用一次換回來；
+  //   換下場恢復，接棒照樣傳、換上來的也對調）｜confuse 搖晃舞：對手混亂（單打只有對手；已經混亂、我行我素、神秘守護、薄霧場地擋）
+  'mean-look': { kind: 'trap', tgt: 1, r: 1 }, 'metal-sound': { kind: 'debuff', d: { spd: -2 }, sub: 1, ...SIM_FOE },
+  'power-swap': { kind: 'gswap', ks: ['atk', 'spa'], tgt: 1, f: 1, sub: 1 }, 'power-trick': { kind: 'ptrick' },
+  'teeter-dance': { kind: 'confuse', tgt: 1, f: 1 }, tickle: { kind: 'debuff', d: { atk: -1, def: -1 }, ...SIM_FOE },
 };
 // 重力時不能用的招式（Showdown flags.gravity，資料裡有的）
 const SIM_GRAV = new Set(['flying-press', 'high-jump-kick', 'magnet-rise']);
 // 夢話叫不出來的（Showdown flags.nosleeptalk 或 charge，資料裡有的）
-const SIM_NOSLEEPTALK = new Set(['beak-blast', 'belch', 'copycat', 'dig', 'phantom-force', 'sleep-talk', 'solar-beam', 'solar-blade', 'electro-shot']);
-// 廣域防守擋的招式（Showdown target 是 allAdjacent／allAdjacentFoes 的：攻擊招式同 damage.js 的 SPREAD，輔助招只有吐絲；
+const SIM_NOSLEEPTALK = new Set(['beak-blast', 'belch', 'copycat', 'dig', 'dive', 'phantom-force', 'sleep-talk', 'solar-beam', 'solar-blade', 'electro-shot']);
+// 睡著也能用的（Showdown sleepUsable：睡眠照樣倒數）：夢話、打鼾
+const SIM_SLEEPUSE = new Set(['sleep-talk', 'snore']);
+// 廣域防守擋的招式（Showdown target 是 allAdjacent／allAdjacentFoes 的：攻擊招式同 damage.js 的 SPREAD，輔助招是吐絲、棉孢子、搖晃舞；
 // 逐招對過 Showdown，OP.GG 的目標範圍把刷刷茶炮標成單體，不能用）
-const SIM_WIDE = new Set([...SPREAD, 'string-shot', 'cotton-spore']);
+const SIM_WIDE = new Set([...SPREAD, 'string-shot', 'cotton-spore', 'teeter-dance']);
 // 讀改特性的招式要看對手真正的特性：破格出招時不把對手的特性拿掉（見 simMove）
 const SIM_REAL_AB = new Set(['transform', 'skill-swap', 'entrainment', 'simple-beam', 'role-play', 'gastro-acid']);
 // 仿效叫不出來的（Showdown flags.failcopycat）、號令叫不出來的（flags.failinstruct；蓄力招另外也不行）
 const SIM_NOCOPY = new Set(['baneful-bunker', 'beak-blast', 'kings-shield', 'protect', 'spiky-shield', 'circle-throw', 'copycat', 'counter', 'covet', 'destiny-bond',
   'detect', 'dragon-tail', 'endure', 'feint', 'follow-me', 'helping-hand', 'rage-powder', 'roar', 'switcheroo', 'transform', 'trick', 'whirlwind',
   'belch', 'sleep-talk', 'thief']);
-const SIM_NOINSTRUCT = new Set(['beak-blast', 'kings-shield', 'copycat', 'dig', 'instruct', 'meteor-assault', 'outrage', 'phantom-force', 'solar-beam', 'solar-blade', 'thrash', 'transform',
+const SIM_NOINSTRUCT = new Set(['beak-blast', 'kings-shield', 'copycat', 'dig', 'dive', 'instruct', 'meteor-assault', 'outrage', 'phantom-force', 'solar-beam', 'solar-blade', 'thrash', 'transform',
   'belch', 'sleep-talk']);
 // 聲音的輔助招（Showdown flags.sound，FLAG.sound 只收攻擊招式）：地獄突刺時不能用、對手隔音擋得住
-const SIM_SOUND_ST = new Set(['roar', 'perish-song', 'parting-shot', 'clangorous-soul', 'howl', 'dragon-cheer', 'screech', 'sing']);
+const SIM_SOUND_ST = new Set(['roar', 'perish-song', 'parting-shot', 'clangorous-soul', 'howl', 'dragon-cheer', 'screech', 'sing', 'metal-sound']);
 const simSound = k => FLAG.sound.has(k) || SIM_SOUND_ST.has(k);
 // 接棒傳給換上來的（Showdown copyVolatileFrom：能力變化，加上沒有 noCopy 的暫時狀態；斷尾只傳替身；胃液傳過去讓換上來的特性失效，見 simSwitch）
-const SIM_BATON = ['sub', 'focus', 'seed', 'curse', 'conf', 'perish', 'mrise', 'taunt', 'bind', 'octo', 'charge', 'hblock', 'tchop', 'gastro', 'ingrain'];
+const SIM_BATON = ['sub', 'focus', 'seed', 'curse', 'conf', 'perish', 'mrise', 'taunt', 'bind', 'octo', 'charge', 'hblock', 'tchop', 'gastro', 'ingrain', 'ptrick'];
 // 對變小的對手必中、威力 ×2 的招式（Showdown 冠軍版 flags.minimize）
 const SIM_MINI = new Set(['body-slam', 'dragon-rush', 'flying-press', 'heat-crash', 'heavy-slam', 'supercell-slam']);
 // 回復類招式（Showdown flags.heal）：回復封鎖（v.hblock，精神噪音）時不能用
@@ -680,7 +694,8 @@ const simBeatUp = (st, A) => [A, ...st.sd[+A.id[0]].mons.filter(m => m !== A && 
 // A 打 D 用招式 k 的 damageCalc（crit 急所）；結果依會影響傷害的狀態快取（D 剩下的 HP 只看滿不滿：氣勢披帶、結實、多重鱗片）。
 // D 那一方的牆、A 灼傷（特性毅力有異常狀態就照 damageCalc 的灼傷算，攻擊 ×1.5、不減半）、威力會變的招式（simVarBp）也算進去；
 // 雙方照場上現在的屬性（simTypes）與能力值用的型態（simFk），A 的變幻自如這次上場發動過了就不再每招本系、引火吸收過（v.ff）火屬性招式 ×1.5；
-// D 沒有道具時拍落不加成（noItem）、D 用了巨劍突擊還沒再出招時傷害 ×2（glaive）；特性會被複製換掉，所以也進快取的鍵；
+// D 沒有道具時拍落不加成（noItem）、D 用了巨劍突擊還沒再出招時、或躲起來時被打得到的招式（SIM_HIDE_HIT）傷害 ×2（glaive；兩者都是 onSourceModifyDamage ×2，
+// 用巨劍突擊之後再出招就解除，不會同時有）；特性會被複製換掉，所以也進快取的鍵；
 // 看場上狀況的特性：猛火類（PINCH_AB）看 A 剩下的 HP、大將看 A.v.fallen（見 simSwitch）；畫皮還在時給 damageCalc d.disguise（擋下的第一下當效果普通、
 // 後面幾下照正常相剋，rolls 第一下是揭穿扣的 1/8），第一下擋掉、揭穿在 simMove 處理；
 // last＝D 這回合已經出過招（特性分析 ×1.3；同對焦鏡，算期望值時不知道順序不給）
@@ -691,7 +706,7 @@ function simCalc(ctx, st, A, D, k, crit, last = false) {
   // 硬撐灼傷時攻擊不減半（Showdown getDamage：move.id !== 'facade'）
   const burn = (A.status === 'brn' && k !== 'facade') || (A.b.ab === 'guts' && !!A.status), walls = Object.keys(dSide.scr);
   const pinch = !!PINCH_AB[A.b.ab] && A.hp <= A.max / 3, fallen = A.v.fallen || 0;
-  const ak = simFk(A), dk = simFk(D), aTy = simTypes(A), dTy = simTypes(D), pt = !!A.v.pt, ff = !!A.v.ff, gl = !!D.v.glaive, dg = simDisguised(D, A), hg = !!A.v.hangry;
+  const ak = simFk(A), dk = simFk(D), aTy = simTypes(A), dTy = simTypes(D), pt = !!A.v.pt, ff = !!A.v.ff, gl = !!D.v.glaive || simHideHit(D, k), dg = simDisguised(D, A), hg = !!A.v.hangry;
   // 神奇鱗片看 D 有沒有異常；監視看 D 是不是這回合才換上來（D.in）；節拍器（道具）看 A 連用了幾次（v.metro，見 simMove）
   const dst = !!D.status, so = A.b.ab === 'stakeout' && D.in === st.turn, mt = A.item === 'metronome' && A.v.metro?.k === k ? A.v.metro.n : 0, mi = !!D.v.mini;
   // 鬥爭心：雙方性別都知道（simGender 抽過）才算，同性 1、異性 -1
@@ -805,6 +820,8 @@ const simHit = (ctx, st, A, D, k, crit, exp, last) => SIM_LOSE_TYPE[k] && !simTy
   : k === 'poltergeist' && !simRealItem(D) && !MON[D.key].base ? { eff: 0, fail: '對手沒有道具' }
   // 打嗝：這場還沒吃過樹果就失敗（Showdown belch onTry ateBerry；冠軍版選得到，見 simAte 的 M.ate）
   : k === 'belch' && !A.ate ? { eff: 0, fail: '這場還沒吃過樹果' }
+  // 打鼾：沒睡著（也不是絕對睡眠）就失敗（Showdown snore onTry）
+  : k === 'snore' && A.status !== 'slp' && A.b.ab !== 'comatose' ? { eff: 0, fail: '沒有睡著' }
   : SIM_FIXED[k] || SIM_REACT[k] || SIM_OHKO.has(k) ? simFixed(ctx, st, A, D, k, exp) : simCalc(ctx, st, A, D, k, crit, last);
 // 打中時的期望傷害（各下的 16 個亂數取平均加總；每下判定命中的招式第二下起乘上命中的機率；氣勢披帶、結實撐住時最多打到剩 1；
 // 畫皮還在時第一下改算揭穿的 1/8）；輔助招是 0
@@ -991,6 +1008,8 @@ function simSwitch(st, s, i, rnd, late = false, pass = null) {
     simLog(st, `${simName(st, s, M)}接手了${pass === 'baton' ? '能力變化與狀態' : `替身（${simPct(pass.sub, O.max)}%）`}`);
     // 接到胃液：換上來的特性失效（不能被換掉的特性不受，Showdown gastroacid onCopy）
     if (M.v.gastro) { if (SIM_NOSUPP.has(M.b.ab)) delete M.v.gastro; else { M.v.gastro = { ab: M.b.ab }; simSetAb(st, s, M, '', '的特性失效了'); } }
+    // 接到力量戲法：換上來的攻擊、防禦也對調（Showdown powertrick onCopy）
+    if (M.v.ptrick) M.v.raw = { ...M.v.raw, 1: simStored(M, 2), 2: simStored(M, 1) };
   }
   // 大將（Showdown supremeoverlord onStart）：上場時記下這一方倒下幾隻（最多 5），威力照這個算到換下場（v.fallen，見 simCalc）
   const down = side.mons.filter(m => m.hp <= 0).length;
@@ -1103,6 +1122,8 @@ function simIntimidate(st, s, M) {
     simLog(st, `${simName(st, 1 - s)}用白色香草把降低的能力恢復`);
   }
 }
+// 蛸固、縫影、黑色目光的 { s 用的那方, i 那隻的格子 }：那隻還在場上（沒換下、沒倒下）才困得住（Showdown 的 trapper 連動狀態，source 離場就解除）
+const simHeld = (st, x) => !!x && st.sd[x.s].act === x.i && simAct(st, x.s).hp > 0;
 // 第 t 方被吹走（吼叫、吹飛、龍尾、巴投）換上誰：照亂數從後排抽一隻；期望值模式取後排第一隻，推演畫面指定了實際換上的（st.pin，見 simStep）就用那隻
 const simPhazeTo = (st, t, rnd) => { const bench = simBench(st, t); return rnd ? bench[Math.floor(rnd() * bench.length)] : bench.includes(st.pin?.[t]) ? st.pin[t] : bench[0]; };
 // 一定會失敗、或只會害到自己的輔助招（不列入選擇）：能力到頂、HP 全滿還回復、對手已經有異常／免疫、撒菱類滿層、牆還在、對手有替身而招式穿不過、
@@ -1189,9 +1210,12 @@ function simFutile(st, s, k) {
     case 'skillswap': return SIM_NOSWAP.has(M.b.ab) || SIM_NOSWAP.has(tb);
     case 'copycat': return !st.lastMv || SIM_NOCOPY.has(st.lastMv) || !simCanUse(st.lastMv) || st.lastMv === SIM_STRUGGLE;
     case 'instruct': return !T.last || SIM_NOINSTRUCT.has(T.last) || SIM_CHARGE.has(T.last) || !T.moves.includes(T.last) || !(T.pp[T.last] > 0);
-    // 辣椒精華：兩項都動不了；防守互換：雙方防禦、特防的能力變化一樣；鏡面屬性：對手沒有屬性（也沒有加上的）
+    // 辣椒精華：兩項都動不了；防守互換、力量互換：雙方 x.ks 的能力變化一樣；鏡面屬性：對手沒有屬性（也沒有加上的）
     case 'spicy': return capped(T, x.d);
-    case 'gswap': return M.st.def === T.st.def && M.st.spd === T.st.spd;
+    case 'gswap': return x.ks.every(q => M.st[q] === T.st[q]);
+    // 黑色目光：對手是幽靈屬性、已經被困住；搖晃舞：混亂不了（同虛張聲勢）；力量戲法一定成功
+    case 'trap': return simTypes(T).includes('ghost') || simHeld(st, T.v.shackle);
+    case 'confuse': return !!T.v.conf || tb === 'own-tempo' || simSafe(st, T, M) || (simTer(st) === 'misty' && simGround(st, T));
     case 'rtype': return !simTypes(T, true).length && !T.v.add;
     // 換場：雙方都沒有可以對調的場地狀態
     case 'court': return bare && [side, tSide].every(sd => !Object.keys(sd.scr).length && !sd.tw && !sd.sg);
@@ -1236,10 +1260,9 @@ function simOpts(ctx, st, s) {
     : can.filter(k => (!SIM_FIRST.has(k) || M.in === st.turn) && !simFutile(st, s, k)).map(k => ({ t: 'mv', k }));
   // 不能換人：背水一戰；對手場上那隻特性踩影（Showdown shadowtag：自己也是踩影、幽靈屬性不受影響；打完換人、被吹走照樣換）
   const tagged = T.hp > 0 && T.b.ab === 'shadow-tag' && M.b.ab !== 'shadow-tag' && !simTypes(M).includes('ghost');
-  // 被綁住類綁著、被蛸固纏住、被縫影縫住（用的那隻還在場上；幽靈屬性不受影響）
-  const held = x => !!x && st.sd[x.s].act === x.i && simAct(st, x.s).hp > 0;
+  // 被綁住類綁著、被蛸固纏住、被縫影或黑色目光困住（用的那隻還在場上，simHeld；幽靈屬性不受影響）
   // 扎根、妖精之鎖（Showdown onTrapPokemon tryTrap：幽靈屬性不受影響）也不能換
-  const bound = (simBound(st, M) || held(M.v.octo) || held(M.v.shackle) || !!M.v.ingrain || !!st.flock) && !simTypes(M).includes('ghost');
+  const bound = (simBound(st, M) || simHeld(st, M.v.octo) || simHeld(st, M.v.shackle) || !!M.v.ingrain || !!st.flock) && !simTypes(M).includes('ghost');
   // 特性逃跑：上面這些都困不住（冠軍版：Showdown mods/champions runaway onTrapPokemon，#12303；Serebii「Now functions in battle」）
   const sw = (M.v.trap || tagged || bound) && M.b.ab !== 'run-away' ? [] : simBench(st, s).map(i => ({ t: 'sw', i }));
   if (st.idle >= SIM_IDLE) {
@@ -1260,7 +1283,7 @@ function simSupport(st, s, k, oa, oWill, rnd, pick, bounced) {
   const say = t => simLog(st, `${me}用${mz}${t}`), fail = why => { bad(); say(`，但失敗了（${why}）`); };
   if (x.tgt && T.hp <= 0) return fail('沒有目標');
   // 蓄力中躲起來的打不到（Showdown hitStepInvulnerabilityEvent：雙方任一隻特性無防守、毒屬性用劇毒（第八世代起）照樣打得到）
-  if (x.tgt && T.hide && M.b.ab !== 'no-guard' && T.b.ab !== 'no-guard' && !(k === 'toxic' && simTypes(M).includes('poison'))) return fail(`${tn}${T.chg === 'dig' ? '在地底' : '消失了'}`);
+  if (x.tgt && T.hide && M.b.ab !== 'no-guard' && T.b.ab !== 'no-guard' && !(k === 'toxic' && simTypes(M).includes('poison'))) return fail(`${tn}${simHideZh(T)}`);
   // 精神場地（onTryHitPriority 4）在守住（3）之前
   if (x.tgt && simPsyBlock(st, M, T, k)) return fail(`${FIELD_ZH.psychic}擋下先制招式`);
   // 被守住、廣域防守、快速防守擋下不算出招失敗也不算成功（Showdown NOT_FAIL，同 simMove）
@@ -1655,11 +1678,29 @@ function simSupport(st, s, k, oa, oWill, rnd, pick, bounced) {
       if (!simBoost(st, 1 - s, T, x.d, s)) { bad(); simLog(st, `${tn}的能力沒有變化`); }
       return;
     case 'gswap': {
-      // 防守互換（Showdown guardswap setBoost：直接換，不看唱反調、恆淨之軀等）
-      const [a, b] = [{ def: M.st.def, spd: M.st.spd }, { def: T.st.def, spd: T.st.spd }];
+      // 防守互換、力量互換（Showdown guardswap／powerswap setBoost：x.ks 這幾項直接換，不看唱反調、恆淨之軀等）
+      const of = P => Object.fromEntries(x.ks.map(q => [q, P.st[q]])), [a, b] = [of(M), of(T)];
       M.st = { ...M.st, ...b }; T.st = { ...T.st, ...a };
-      return say(`：和${tn}交換了防禦、特防的能力變化`);
+      return say(`：和${tn}交換了${x.ks.map(q => SIM_STAT_ZH[q]).join('、')}的能力變化`);
     }
+    // 以下是 2026-12-03 換成 Showdown 11 月統計後新進常用招式表的（見 SIM_SUP）
+    case 'trap':
+      // 黑色目光（Showdown meanlook：addVolatile trapped，source 換下場就解除＝同縫影的 v.shackle；幽靈屬性免疫、已經被困住的失敗）
+      if (simTypes(T).includes('ghost') || simHeld(st, T.v.shackle)) return fail('沒有效果');
+      T.v.shackle = { s, i: st.sd[s].act };
+      return say(`：${tn}不能換人`);
+    case 'ptrick': {
+      // 力量戲法（Showdown powertrick：storedStats 的攻擊、防禦對調，不含能力變化；再用一次 onRestart 拿掉、onEnd 再對調一次）
+      const a = simStored(M, 1), d = simStored(M, 2);
+      M.v.raw = { ...M.v.raw, 1: d, 2: a };
+      if (M.v.ptrick) delete M.v.ptrick; else M.v.ptrick = true;
+      return say(`：攻擊和防禦對調（${a}／${d}→${d}／${a}）`);
+    }
+    case 'confuse':
+      // 搖晃舞（Showdown teeterdance volatileStatus confusion）：神秘守護擋（對手造成的混亂），其他（已經混亂、我行我素、薄霧場地）見 simConfuse；寫法同虛張聲勢
+      say('');
+      if (simSafe(st, T, M) || !simConfuse(st, 1 - s, T, rnd)) { bad(); simLog(st, `${tn}沒有混亂`); }
+      return;
     case 'psplit': {
       // 力量平分、防守平分（Showdown powersplit／guardsplit：雙方 storedStats 平均取整，不含能力變化；換下場、換型態就恢復，見 v.raw）
       const nm = ['HP', '攻擊', '防禦', '特攻', '特防', '速度'], was = x.ks.map(i => [simStored(M, i), simStored(T, i)]);
@@ -1889,7 +1930,7 @@ function simAbsorb(st, s, M, T, k) {
 }
 // 攻擊招式每打中 T 一下就發動、會影響連續攻擊後面幾下傷害的（Showdown onDamagingHit；打在替身上的不算、T 被打倒也算）：
 // 辣椒噴發讓攻擊方 M 灼傷、接觸招式 30% 讓 M 陷入異常（SIM_CONTACT_ST 火焰之軀、毒刺、靜電；機率性的，期望值模式不算）；
-// T 自己的碎裂鎧甲（物理招式：防禦 −1、速度 +2）、熱交換（火屬性招式：攻擊 +1）、持久力（防禦 +1）、正義之心（惡屬性招式：攻擊 +1）
+// T 自己的碎裂鎧甲（物理招式：防禦 −1、速度 +2）、熱交換（火屬性招式：攻擊 +1）、持久力（防禦 +1）、正義之心（惡屬性招式：攻擊 +1）、遇水凝固（水屬性招式：防禦 +2）
 // （alive＝T 吃了這一下還站著；倒下的不會提升能力）。回傳有沒有發動
 // 另外（每下、只看接觸，Showdown onDamagingHit／onSourceDamagingHit）：孢子 30%（11% 睡眠、10% 麻痺、9% 中毒；草屬性、防塵、防塵護目鏡不受）、
 // 毒手（M 的特性：30% 讓 T 中毒）、木乃伊（M 的特性變成木乃伊）、遊魂（T 還站著就和 M 交換特性）（引爆在 simMove 傷害結算之後）；
@@ -1916,7 +1957,9 @@ function simHitEffect(st, s, M, T, k, rnd, type, alive = true, contact = false) 
     on = on || !pb;
   }
   const self = T.b.ab === 'weak-armor' && simCat(k) === 'physical' ? { def: -1, spe: 2 } : T.b.ab === 'thermal-exchange' && type === 'fire' ? { atk: 1 }
-    : T.b.ab === 'stamina' ? { def: 1 } : T.b.ab === 'justified' && type === 'dark' ? { atk: 1 } : null;
+    : T.b.ab === 'stamina' ? { def: 1 } : T.b.ab === 'justified' && type === 'dark' ? { atk: 1 }
+    // 遇水凝固（超級席多藍恩，Showdown watercompaction onDamagingHit）：被水屬性招式打中防禦 +2
+    : T.b.ab === 'water-compaction' && type === 'water' ? { def: 2 } : null;
   if (self && alive) on = simBoost(st, 1 - s, T, self) || on;
   return on;
 }
@@ -1993,8 +2036,8 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
   if (k !== 'destiny-bond') delete M.v.db;
   if (M.status === 'slp') {
     M.slp -= M.b.ab === 'early-bird' ? 2 : 1;
-    // 夢話睡著也能用（Showdown sleepUsable：睡眠照樣倒數）
-    if (M.slp > 0) { if (k !== 'sleep-talk') return cant(`${me}睡著了`); }
+    // 夢話、打鼾睡著也能用（SIM_SLEEPUSE）
+    if (M.slp > 0) { if (!SIM_SLEEPUSE.has(k)) return cant(`${me}睡著了`); }
     else { M.status = ''; simLog(st, `${me}醒來了`); }
   }
   // 冰凍（冠軍版 mods/champions/conditions.ts）：每次要出招先扣次數，每次 1/4 融化、第 3 次一定融化；用 SIM_DEFROST 的招式會自己融化
@@ -2160,7 +2203,7 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
   const pierce = (!!T.v.prot || !!gd) && contact && (M.b.ab === 'piercing-drill' || M.b.ab === 'unseen-fist');
   if (T.hp <= 0) fail('沒有目標');
   // 蓄力中躲起來的打不到（雙方任一隻特性無防守就打得到）
-  else if (T.hide && M.b.ab !== 'no-guard' && T.b.ab !== 'no-guard') { simLog(st, `${me}用${mz}，但打不到（${tn}${T.chg === 'dig' ? '在地底' : '消失了'}）`); crash(); }
+  else if (T.hide && M.b.ab !== 'no-guard' && T.b.ab !== 'no-guard' && !simHideHit(T, k)) { simLog(st, `${me}用${mz}，但打不到（${tn}${simHideZh(T)}）`); crash(); }
   else if ((T.v.prot || gd) && !pierce && k !== 'phantom-force' && k !== 'feint') {
     simLog(st, `${me}用${mz}，被${tn}${gd ? `那邊的${MOVES[gd][0]}` : ''}擋下`);
     if (contact && !gd) simProtHit(st, s, M, T, rnd);
@@ -2462,7 +2505,8 @@ function simEnd(ctx, st, rnd) {
   if (wx) simOrder(st).forEach(s => {
     const M = simAct(st, s), ab = M.b.ab;
     if (M.hp <= 0 || simOver(st)) return;
-    if (wx === 'sand' && !simTypes(M).some(t => ['rock', 'ground', 'steel'].includes(t)) && !['sand-veil', 'sand-rush', 'sand-force', 'overcoat'].includes(ab)) simHurt(st, s, M, M.max / 16, '受到沙暴的傷害');
+    if (wx === 'sand' && !simTypes(M).some(t => ['rock', 'ground', 'steel'].includes(t)) && !['sand-veil', 'sand-rush', 'sand-force', 'overcoat'].includes(ab)
+      && !(M.hide && SIM_HIDE_HIT[M.chg])) simHurt(st, s, M, M.max / 16, '受到沙暴的傷害');
     if ((ab === 'dry-skin' && wx === 'rain') || (ab === 'rain-dish' && wx === 'rain') || (ab === 'ice-body' && wx === 'snow')) simHeal(st, s, M, M.max / (ab === 'dry-skin' ? 8 : 16), `的${abilZh(ab)}`);
     if ((ab === 'dry-skin' || ab === 'solar-power') && wx === 'sun') simHurt(st, s, M, M.max / 8, `的${abilZh(ab)}`);
   });

@@ -40,8 +40,12 @@ const KNOWN = Object.fromEntries(Object.entries({
 }).flatMap(([why, ks]) => ks.split(' ').map(k => [k, why])));
 // 冠軍版改過、對照的 Showdown 還沒跟上的招式資料（OP.GG 的才對）：比對前先把 Showdown 的改成冠軍版的（moves 模式不改，才看得到差在哪）。
 // 格式 { 招式 id: { pp: 5 } }（冠軍版 PP＝(pp ÷ 5 ＋ 1) × 4，8 PP 填 5）。目前沒有：以前補的祈願、吸取力量 PP 8，劈開 80、流星突擊 170，
-// 主線 41ba4797f 都已經是這樣（2026-09-09 commit 812501ede「Add Champions Regulation M-C」）
-const SD_FIX = {};
+// 主線 41ba4797f 都已經是這樣（2026-09-09 commit 812501ede「Add Champions Regulation M-C」）。
+// 冠軍版 1.3.0（2026-12-02）改的 5 招：主線 d5a4a8f1e 已改，tools/showdown 還是 41ba4797f，先在這裡補（換新版 Showdown 後拿掉）
+const SD_FIX = {
+  rockslide: { accuracy: 95, secondary: { chance: 20, volatileStatus: 'flinch' }, secondaries: [{ chance: 20, volatileStatus: 'flinch' }] },
+  screech: { accuracy: 100 }, metalsound: { accuracy: 100 }, steelwing: { accuracy: 100 }, frostbreath: { accuracy: 100 },
+};
 // （Showdown 的招式物件是凍結的：照原本的建一個新的換進快取，對戰時 dex.moves.get 拿到的就是改過的）
 const fixSD = () => Object.entries(SD_FIX).forEach(([id, fix]) => { const old = dex.moves.get(id); dex.moves.moveCache.set(id, dex.deepFreeze(new old.constructor({ ...old, ...fix }))); });
 

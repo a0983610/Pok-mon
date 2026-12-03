@@ -308,7 +308,7 @@ function selfText(E, A, D, k, dealt) {
 const V_HIDE = new Set(['mt', 'got', 'up', 'down', 'hurt', 'elec', 'aria', 'metro', 'fc', 'mim', 'asw', 'aswUsed', 'protUsed', 'stall', 'fickle', 'pt', 'types', 'encK', 'fling', 'b0']);
 const STAT_IDX_ZH = ['HP', '攻擊', '防禦', '特攻', '特防', '速度'];
 const V_ZH = { db: '同命中（下次出招前被打倒，打倒牠的也會倒下）', taunt: '被挑釁', seed: '被寄生種子', curse: '被詛咒', yawn: '打哈欠（回合結束睡著）', focus: '集氣', charge: '充電', trap: '不能換人',
-  prot: '守住中', endure: '挺住', conf: '混亂', flinch: '畏縮', octo: '被蛸固纏住', shackle: '被縫影縫住', hblock: '回復封鎖', tchop: '不能用聲音招式',
+  prot: '守住中', endure: '挺住', conf: '混亂', flinch: '畏縮', octo: '被蛸固纏住', shackle: '不能換人（縫影／黑色目光，用的那隻離場就解除）', ptrick: '力量戲法（攻擊和防禦對調）', hblock: '回復封鎖', tchop: '不能用聲音招式',
   smack: '被擊落（在地面）', mrise: '電磁飄浮', mini: '變小', attract: '著迷', salt: '鹽醃', syrup: '糖漿炸彈', impr: '封印', gastro: '特性失效',
   add: '加上了屬性', spe: '速度互換過', roost: '羽棲（這回合失去飛行）', glaive: '巨劍突擊後（受到傷害 ×2）', ff: '引火發動', unb: '輕裝發動',
   hangry: '飽了又餓（空腹）', cud: '反芻', beak: '加熱鳥嘴', fallen: '大將', ingrain: '扎根（每回合結束回 1/16、不能換人）', torment: '被無理取鬧（不能連續用同一招）' };
@@ -316,8 +316,8 @@ function volText(E, M) {
   return Object.entries(M.v).filter(([k, x]) => x && !V_HIDE.has(k)).map(([k, x]) =>
     k === 'sub' ? `替身（剩 ${pct(x, M.max)}%）` : k === 'stock' ? `蓄力 ${x} 次` : k === 'dis' ? `${E.MOVES[x.k]?.[0] || x.k}被定身` : k === 'enc' ? `被再來一次（只能用${E.MOVES[M.v.encK]?.[0] || ''}）`
       : k === 'rage' ? `逆鱗類鎖住${E.MOVES[x.k]?.[0] || ''}` : k === 'bind' ? '被綁住' : k === 'taunt' && typeof x === 'number' ? `被挑釁（剩 ${x} 回合）`
-      // 滅亡之歌：每回合結束減 1，減到 0 倒下（simEnd）；力量／防守平分：換掉的能力值（v.raw，鍵是 HP～速度的索引）
-      : k === 'perish' ? `滅亡之歌（再 ${x} 個回合結束時倒下）` : k === 'raw' ? `能力值被平分過（${Object.entries(x).map(([n, v]) => `${STAT_IDX_ZH[n] || n} ${v}`).join('、')}）` : V_ZH[k] || k);
+      // 滅亡之歌：每回合結束減 1，減到 0 倒下（simEnd）；力量／防守平分、力量戲法：換掉的能力值（v.raw，鍵是 HP～速度的索引）
+      : k === 'perish' ? `滅亡之歌（再 ${x} 個回合結束時倒下）` : k === 'raw' ? `能力值被換過（${Object.entries(x).map(([n, v]) => `${STAT_IDX_ZH[n] || n} ${v}`).join('、')}）` : V_ZH[k] || k);
 }
 // 招式的附加效果（SIM_SEC：機率＋異常／畏縮／混亂／能力變化）、反作用力與吸血的比例
 function effText(E, k) {

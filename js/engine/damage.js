@@ -63,14 +63,16 @@ const FLAG = Object.fromEntries(Object.entries({
     + 'super-fang supercell-slam superpower temper-flare thrash throat-chop thunder-fang thunder-punch trailblaze triple-axel trop-kick u-turn '
     + 'upper-hand volt-tackle waterfall wave-crash wild-charge wood-hammer x-scissor zen-headbutt'
     // 2026-11-19 換成 Showdown 使用率後新進常用招式表的（各標記同樣照 Showdown 冠軍版 flags 對過）
-    + ' aqua-tail assurance axe-kick breaking-swipe facade lash-out low-sweep pounce skitter-smack steel-wing thief zing-zap',
+    + ' aqua-tail assurance axe-kick breaking-swipe facade lash-out low-sweep pounce skitter-smack steel-wing thief zing-zap'
+    // 2026-12-03 換成 Showdown 11 月統計後新進常用招式表的（同樣照 Showdown flags）
+    + ' dive',
   // 電光雙擊冠軍版是拳類（Serebii「Double Shock is now a Punching move」、Showdown mods/champions #12304「flagged in-game」）
   punch: 'bullet-punch double-shock drain-punch dynamic-punch fire-punch hammer-arm headlong-rush ice-hammer ice-punch jet-punch mach-punch '
     + 'meteor-mash rage-fist shadow-punch thunder-punch',
   bite: 'bite crunch fire-fang ice-fang jaw-lock poison-fang psychic-fangs thunder-fang',
   bullet: 'acid-spray aura-sphere beak-blast bullet-seed energy-ball focus-blast gyro-ball pollen-puff pyro-ball rock-blast rock-wrecker seed-bomb '
     + 'shadow-ball sludge-bomb syrup-bomb weather-ball zap-cannon electro-ball',
-  sound: 'alluring-voice boomburst bug-buzz clanging-scales hyper-voice overdrive psychic-noise round snarl sparkling-aria torch-song eerie-spell',
+  sound: 'alluring-voice boomburst bug-buzz clanging-scales hyper-voice overdrive psychic-noise round snarl sparkling-aria torch-song eerie-spell snore',
   pulse: 'aura-sphere dark-pulse dragon-pulse terrain-pulse water-pulse',
   slicing: 'aerial-ace air-cutter air-slash aqua-cutter bitter-blade ceaseless-edge cross-poison dire-claw dragon-claw kowtow-cleave leaf-blade '
     + 'night-slash population-bomb psycho-cut razor-shell sacred-sword shadow-claw slash solar-blade stone-axe x-scissor',
@@ -84,7 +86,7 @@ const FLAG = Object.fromEntries(Object.entries({
     + 'rapid-spin razor-shell rock-slide rock-tomb salt-cure scald scorching-sands shadow-ball shell-side-arm sludge-bomb sludge-wave snarl '
     + 'sparkling-aria spirit-break spirit-shackle stone-axe struggle-bug syrup-bomb throat-chop thunder thunder-fang thunder-punch thunderbolt '
     + 'torch-song trailblaze triple-arrows trop-kick upper-hand volt-tackle water-pulse waterfall zap-cannon zen-headbutt'
-    + ' axe-kick breaking-swipe chilling-water eerie-spell inferno low-sweep mud-slap pounce skitter-smack steel-wing tri-attack zing-zap',
+    + ' axe-kick breaking-swipe chilling-water eerie-spell inferno low-sweep mud-slap pounce skitter-smack steel-wing tri-attack zing-zap snore',
   priority: 'accelerock aqua-jet bullet-punch extreme-speed fake-out feint first-impression ice-shard jet-punch mach-punch quick-attack shadow-sneak '
     + 'sucker-punch upper-hand vacuum-wave water-shuriken',
 }).map(([f, s]) => [f, new Set(s.split(' '))]));
