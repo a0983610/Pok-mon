@@ -58,7 +58,7 @@ const SIM_RECOIL = { 'brave-bird': [33, 100], 'double-edge': [33, 100], 'flare-b
 const SIM_DRAIN = { 'bitter-blade': [1, 2], 'drain-punch': [1, 2], 'giga-drain': [1, 2], 'horn-leech': [1, 2], 'leech-life': [1, 2],
   'matcha-gotcha': [1, 2], 'parabolic-charge': [1, 2], 'draining-kiss': [3, 4] };
 // 攻擊招式的追加效果（Showdown data/moves.ts 的 secondary／secondaries，冠軍版 mods/champions/moves.ts 改過的照改：鐵頭畏縮 20%、
-// 月亮之力降特攻 10%、冷凍乾燥沒有追加效果、剋命爪 30% 隨機中毒／麻痺／睡眠；OP.GG 的資料缺幾招、也沒有冠軍版的修改，所以不用）。
+// 月亮之力降特攻 10%、冷凍乾燥沒有追加效果、剋命爪 30% 隨機中毒／麻痺／睡眠、岩崩畏縮 20%（1.3.0 起）；OP.GG 的資料缺幾招、也沒有冠軍版的修改，所以不用）。
 // 每項：c 機率 %；s 對手陷入異常狀態（陣列＝隨機一種）、fl 對手畏縮、cf 對手混亂、d 對手的能力變化、me 自己的能力變化。
 // 打在替身上、對手倒下時，對手那邊的不算、自己的照算；特性強行沒有追加效果（FLAG.secondary 的招式，威力 ×1.3 在 damageCalc）。
 // 機率 100% 的自己能力變化（流水旋舞、蓄能焰襲等）寫在 SIM_SELF，晶光轉轉的中毒見 simMove。
@@ -85,7 +85,7 @@ const SIM_SEC = {
   'mud-shot': [{ c: 100, d: { spe: -1 } }], 'mystical-fire': [{ c: 100, d: { spa: -1 } }], 'nuzzle': [{ c: 100, s: 'par' }],
   'play-rough': [{ c: 10, d: { atk: -1 } }], 'poison-fang': [{ c: 50, s: 'tox' }], 'poison-jab': [{ c: 30, s: 'psn' }],
   'psychic': [{ c: 10, d: { spd: -1 } }], 'pyro-ball': [{ c: 10, s: 'brn' }], 'razor-shell': [{ c: 50, d: { def: -1 } }],
-  'rock-slide': [{ c: 30, fl: 1 }], 'rock-tomb': [{ c: 100, d: { spe: -1 } }], 'scald': [{ c: 30, s: 'brn' }],
+  'rock-slide': [{ c: 20, fl: 1 }], 'rock-tomb': [{ c: 100, d: { spe: -1 } }], 'scald': [{ c: 30, s: 'brn' }],
   'scorching-sands': [{ c: 30, s: 'brn' }], 'shadow-ball': [{ c: 20, d: { spd: -1 } }], 'shell-side-arm': [{ c: 20, s: 'psn' }],
   'sludge-bomb': [{ c: 30, s: 'psn' }], 'sludge-wave': [{ c: 10, s: 'psn' }], 'snarl': [{ c: 100, d: { spa: -1 } }],
   'spirit-break': [{ c: 100, d: { spa: -1 } }], 'struggle-bug': [{ c: 100, d: { spa: -1 } }], 'thunder': [{ c: 30, s: 'par' }],
@@ -146,7 +146,7 @@ const SIM_BIND = new Set(['infestation', 'whirlpool', 'fire-spin', 'sand-tomb', 
 const SIM_HIT_N = [[2, 0.35], [3, 0.35], [4, 0.15], [5, 0.15]];
 const SIM_HIT_W = [1, 1, 0.65, 0.3, 0.15];
 // 吸收類特性（Showdown onTryHit）：t 吸收的屬性；heal 回最大 HP 的 1/4（儲水、蓄電、乾燥皮膚、食土）、b 提升能力（避雷針、引水、電氣引擎、食草）、
-// ff 引火（之後自己的火屬性招式 ×1.5，換下場消失；見 damageCalc 的 a.flashFire）
+// ff 引火（之後自己的火屬性招式 ×1.5，特性變了也保留、換下場才消失；見 damageCalc 的 a.flashFire）
 const SIM_ABSORB = { 'water-absorb': { t: 'water', heal: 1 }, 'volt-absorb': { t: 'electric', heal: 1 }, 'dry-skin': { t: 'water', heal: 1 },
   'earth-eater': { t: 'ground', heal: 1 }, 'lightning-rod': { t: 'electric', b: { spa: 1 } }, 'storm-drain': { t: 'water', b: { spa: 1 } },
   'motor-drive': { t: 'electric', b: { spe: 1 } }, 'sap-sipper': { t: 'grass', b: { atk: 1 } }, 'flash-fire': { t: 'fire', ff: 1 } };
@@ -766,6 +766,9 @@ function simAttract(st, s, M, src, rnd) {
 }
 // M 這一方有神秘守護、src 是對手（不是穿透）：擋異常、混亂、哈欠
 const simSafe = (st, M, src) => !!src && src.id[0] !== M.id[0] && st.sd[+M.id[0]].sg > 0 && src.b.ab !== 'infiltrator';
+// M 的招式不會被對手的替身擋（Showdown substitute onTryPrimaryHit：move.infiltrates 或 flags.bypasssub）：穿透（infiltrates，也穿透牆與神秘守護）、
+// 冠軍版 1.3.0 起堅毅（mods/champions stalwart 只加 bypasssub，牆、神秘守護、清除濃霧降閃避照擋）；聲音招式另外看 FLAG.sound／SIM_SUP 的 sub
+const simThruSub = M => M.b.ab === 'infiltrator' || M.b.ab === 'stalwart';
 // 芳香幕（Showdown aromaveil onAllyTryAddVolatile；破格無視）：擋挑釁、再來一次、定身（含詛咒之軀）
 // 破格能無視的特性（Showdown abilities flags.breakable，資料裡有的；見 simMove）
 const SIM_BREAKABLE = new Set(['armor-tail', 'aroma-veil', 'battle-armor', 'big-pecks', 'bulletproof', 'clear-body', 'contrary', 'damp', 'disguise', 'dry-skin',
@@ -1109,7 +1112,7 @@ function simFutile(st, s, k) {
   if (!x) return false;
   const side = st.sd[s], M = simAct(st, s), T = simAct(st, 1 - s), tSide = st.sd[1 - s], tb = T.b.ab;
   const capped = (P, d) => Object.entries(d).every(([st_, v]) => ((P.b.ab === 'contrary' ? -v : v) > 0 ? P.st[st_] >= 6 : P.st[st_] <= -6));
-  if (x.tgt && (T.hp <= 0 || tb === 'good-as-gold' || (T.v.sub && !x.sub) || (M.b.ab === 'prankster' && simTypes(T).includes('dark')) || simPsyBlock(st, M, T, k)
+  if (x.tgt && (T.hp <= 0 || tb === 'good-as-gold' || (T.v.sub && !x.sub && !simThruSub(M)) || (M.b.ab === 'prankster' && simTypes(T).includes('dark')) || simPsyBlock(st, M, T, k)
     || (SIM_ABSORB[tb] && M.b.ab !== 'mold-breaker' && SIM_ABSORB[tb].t === simMoveType(st, M, k)))) return true;
   if (x.r && tb === 'magic-bounce') return true;
   if (x.tgt && SIM_SOUND_ST.has(k) && tb === 'soundproof' && M.b.ab !== 'mold-breaker') return true;
@@ -1176,7 +1179,7 @@ function simFutile(st, s, k) {
     case 'swagger': { const [q, v] = Object.entries(x.d || { atk: 2 })[0];
       return (!!T.v.conf || tb === 'own-tempo' || simSafe(st, T, M) || (simTer(st) === 'misty' && simGround(st, T))) && ((tb === 'contrary' ? -v : v) > 0 ? T.st[q] >= 6 : T.st[q] <= -6); }
     case 'revive': return !side.mons.some(m => m.hp <= 0);
-    case 'trick': return !!T.v.sub || (tb === 'sticky-hold' && M.b.ab !== 'mold-breaker') || (!simRealItem(M) && !simRealItem(T)) || !!MON[M.key].base || !!MON[T.key].base;
+    case 'trick': return (!!T.v.sub && !simThruSub(M)) || (tb === 'sticky-hold' && M.b.ab !== 'mold-breaker') || (!simRealItem(M) && !simRealItem(T)) || !!MON[M.key].base || !!MON[T.key].base;
     case 'octo': return !!T.v.octo || simTypes(T).includes('ghost');
     case 'topsy': return !Object.values(T.st).some(Boolean);
     case 'disable': return simAroma(M, T) || !T.last || !T.moves.includes(T.last) || !(T.pp[T.last] > 0) || !!T.v.dis;
@@ -1269,7 +1272,7 @@ function simSupport(st, s, k, oa, oWill, rnd, pick, bounced) {
   if (x.tgt && T.b.ab === 'good-as-gold') return fail(`${tn}的黃金之軀`);
   if (x.tgt && SIM_SOUND_ST.has(k) && T.b.ab === 'soundproof' && M.b.ab !== 'mold-breaker') return fail(`${tn}的隔音`);
   if (x.tgt && !bounced && M.b.ab === 'prankster' && simTypes(T).includes('dark')) return fail('惡屬性不受惡作劇之心的招式影響');
-  if (x.tgt && T.v.sub && !x.sub) return fail(`${tn}有替身`);
+  if (x.tgt && T.v.sub && !x.sub && !simThruSub(M)) return fail(`${tn}有替身`);
   // 命中率（simAcc；打自己、撒在場上的輔助招是必中）：照亂數抽，期望值模式當命中
   const acc = simAcc(st, M, T, k, !oWill);
   if (acc < 100 && rnd && rnd() * 100 >= acc) { bad(); return say(`，但沒有命中（命中率 ${acc}%）`); }
@@ -1506,7 +1509,7 @@ function simSupport(st, s, k, oa, oWill, rnd, pick, bounced) {
       return say(`：${MON[P.key].zh}復活了（HP 50%）`);
     }
     case 'trick': {
-      if (T.v.sub) return fail(`${tn}有替身`);
+      if (T.v.sub && !simThruSub(M)) return fail(`${tn}有替身`);
       if (T.b.ab === 'sticky-hold' && M.b.ab !== 'mold-breaker') return fail(`${tn}的${abilZh('sticky-hold')}`);
       if (!simRealItem(M) && !simRealItem(T)) return fail('雙方都沒有道具');
       if (MON[M.key].base || MON[T.key].base) return fail('超級進化的道具換不了');
@@ -2193,9 +2196,9 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
       let rCrit = null, anyCrit = !!r.crit, endu = r.endured || '';
       // 寶石：這招屬性的寶石打出去就用掉（只加成一次）
       const gem = DMG_ITEMS[M.item]?.gem && DMG_ITEMS[M.item].type === r.type ? M.item : '';
-      // 替身（sub0＝這招是打在替身上開始的）：聲音招式、特性穿透打得穿；連續攻擊打破替身後，後面幾下打到本體（Showdown 實測）；
+      // 替身（sub0＝這招是打在替身上開始的）：聲音招式、特性穿透／堅毅打得穿（simThruSub）；連續攻擊打破替身後，後面幾下打到本體（Showdown 實測）；
       // 整招都打在替身上的（subbed，打完才知道）不會有接觸懲罰、拍落、強制換人
-      const sub0 = T.v.sub > 0 && !FLAG.sound.has(k) && M.b.ab !== 'infiltrator';
+      const sub0 = T.v.sub > 0 && !FLAG.sound.has(k) && !simThruSub(M);
       // 畫皮（simDisguised）：第一下沒有傷害，打完揭穿（打在替身上的不算）
       const disg = !sub0 && simDisguised(T, M);
       // 各下的傷害加總：每下判定命中的招式（SIM_MULTIACC）第二下起照命中率抽、沒中就停；
@@ -2724,7 +2727,7 @@ function simGreedyAct(ctx, st, s, pre) {
     const p = (hk ? hk[1] : simAcc(st, M, T, k, false)) / 100;
     if (SIM_SUP[k]) v = p * simGreedySup(st, s, M, T, k, dt, dm, dtK);
     else {
-      const e = k === 'upper-hand' ? 0 : hk ? hk[0] : simExpHit(ctx, st, M, T, k), sub = T.v.sub > 0 && !FLAG.sound.has(k) && M.b.ab !== 'infiltrator', ko = !sub && e >= T.hp;
+      const e = k === 'upper-hand' ? 0 : hk ? hk[0] : simExpHit(ctx, st, M, T, k), sub = T.v.sub > 0 && !FLAG.sound.has(k) && !simThruSub(M), ko = !sub && e >= T.hp;
       v = p * (sub ? Math.min(e, T.v.sub) / T.max / 2 : Math.min(e, T.hp) / T.max + (ko ? 1 + (simPri(st, M, k) > 0 ? 0.5 : 0) : 0));
       if (!ko && (simMustCharge(st, M, k) || SIM_RECHARGE.has(k))) v /= 2;
       if (SIM_BOOM.has(k)) v -= M.hp / M.max + (ko ? 0 : 1);

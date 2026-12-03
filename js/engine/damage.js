@@ -323,8 +323,9 @@ function damageCalc(a, d, mk, o) {
   if ((dab === 'thick-fat' && (type === 'fire' || type === 'ice')) || (dab === 'water-bubble' && type === 'fire') || (dab === 'purifying-salt' && type === 'ghost')
     || (dab === 'heatproof' && type === 'fire')) atMods.push(use(dab) && 2048);
   if (a.pinch && PINCH_AB[aab] === type) atMods.push(use(aab) && 6144);
-  // 引火（Showdown flashfire 狀態 onModifyAtk／onModifySpA）：吸收過火屬性招式後自己的火屬性招式 ×1.5（對戰模擬給 a.flashFire）
-  if (a.flashFire && aab === 'flash-fire' && type === 'fire') atMods.push(use(aab) && 6144);
+  // 引火（Showdown flashfire 狀態 onModifyAtk／onModifySpA）：吸收過火屬性招式後自己的火屬性招式 ×1.5（對戰模擬給 a.flashFire）；
+  // 冠軍版 1.3.0 起之後特性變了（超級進化、交換特性等）也保留，換下場才消失（mods/champions flashfire：onEnd 拿掉、狀態不看特性）
+  if (a.flashFire && type === 'fire') atMods.push(use('flash-fire') && 6144);
   // 監視：防守方這回合才換上來時攻擊／特攻 ×2（Showdown stakeout，!defender.activeTurns；對戰模擬給 a.stakeout）
   if (a.stakeout && aab === 'stakeout') atMods.push(use(aab) && 8192);
   if (ait.atk && family(A) === ait.mon) atMods.push(ait.atk);
