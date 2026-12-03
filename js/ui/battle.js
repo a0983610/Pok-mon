@@ -328,7 +328,8 @@ function btSpeedObs(M, O, f, oppFirst) {
   return `<div class="c-sum bad">⚠ 實際${oppFirst ? '牠先動' : '我先動'}，牠比預測${faster ? '快' : '慢'}${tag}；${btFixHTML(O.i, fixes, '能力變化、特性、場地、順風或麻痺')}</div>`;
 }
 // 實際傷害：dir＝xy（我打牠）／yx（牠打我），招式 k，打完剩下 after（我方是 HP、對手是 %）。和預測（招式的最低～最高）比，
-// 對不上時試對手的其他道具（牠打我：會讓這招變痛的攻擊道具；我打牠：這招屬性的抗性樹果）和常見的點數性格；
+// 對不上時試對手的其他道具（牠打我：會讓這招變痛的攻擊道具，物理招式加講究頭帶、特殊招式加講究眼鏡；我打牠：這招屬性的抗性樹果，
+// 特殊招式加突擊背心）和常見的點數性格（頭帶、眼鏡、背心是冠軍版 1.3.0 才開放，還沒有使用率統計）；
 // 比預測痛時先看急所（crit）對不對得上（遊戲會顯示是不是急所，是的話不用改配置）
 function btDmgObs(M, O, f, dir, k, after) {
   const row = (v, crit) => { const d = duel(M, v, { ...f, crit }); return (dir === 'xy' ? d.xy : d.yx).ok.find(x => x.k === k)?.r; };
@@ -342,9 +343,11 @@ function btDmgObs(M, O, f, dir, k, after) {
   if (fits(r)) return `<div class="c-sum good">✔ ${mzh}實際扣了 ${gotText}，在預測 ${pred} 內</div>`;
   const more = r.max * 100 / r.hp < lo, ty = r.type, use = useOf(O.tfFrom || O.key, team.fmt);
   const items = dir === 'yx'
-    ? [...Object.entries(DMG_ITEMS).filter(([, v]) => v.side.includes('a') && !v.mon && (v.type === ty || v.cat === r.cat || v.final || v.se && r.eff > 1)).map(([key]) => key),
+    ? [...Object.entries(DMG_ITEMS).filter(([, v]) => v.side.includes('a') && !v.mon
+      && (v.type === ty || v.cat === r.cat || v.final || v.se && r.eff > 1 || v.choice === (r.cat === 'physical' ? 1 : 3))).map(([key]) => key),
       ...(use?.items || []).map(([key]) => key).filter(key => !isStone(key)).slice(0, 3), '-']
-    : [...Object.entries(DMG_ITEMS).filter(([, v]) => v.berry === ty).map(([key]) => key), ...(use?.items || []).map(([key]) => key).filter(key => !isStone(key)).slice(0, 3), '-'];
+    : [...Object.entries(DMG_ITEMS).filter(([, v]) => v.berry === ty || v.spd && r.cat === 'special').map(([key]) => key),
+      ...(use?.items || []).map(([key]) => key).filter(key => !isStone(key)).slice(0, 3), '-'];
   const fixes = btFix(O, items, v => fits(row(v)));
   const how = dir === 'yx' ? (more ? '牠打得比預測痛' : '牠打得比預測輕') : (more ? '牠比預測不耐打' : '牠比預測耐打');
   const cr = more && row(O, true), crit = cr && fits(cr) ? `急所的話是 ${hpPct(cr.min, cr.hp)}～${hpPct(cr.max, cr.hp)}%，對得上：這下是急所就不用改配置；不是急所的話，` : '';
@@ -562,8 +565,8 @@ function btResultHTML() {
     + '「打中」照那一招的平均傷害（最低、最高的平均）扣挨打那一方剩下的 HP（HP 全滿時氣勢披帶、結實撐住剩 1），實際扣多少看遊戲畫面再拉 HP 調整。'
     + '打了才知道：「實際」填遊戲裡打完剩下多少（我方 HP、對手 %），扣血並和預測比對；「實際：我先動／牠先動」和預測的速度比對。'
     + '對不上時會試對手的其他配置，列出對得上的（依 Showdown 使用率排，最多 3 個），點「套用」就改成那樣算：'
-    + '牠打得比預測痛／輕試會讓那招變痛的道具（屬性強化、力量頭帶／博識眼鏡、生命寶珠、達人帶、寶石）或其他常見點數性格，'
-    + '牠比預測耐打／不耐打試那招屬性的抗性樹果或其他常見點數性格，牠比預測快／慢試講究圍巾或其他常見點數性格（同一隊不重複的道具照舊）。'
+    + '牠打得比預測痛／輕試會讓那招變痛的道具（屬性強化、力量頭帶／博識眼鏡、生命寶珠、達人帶、寶石、講究頭帶／眼鏡）或其他常見點數性格，'
+    + '牠比預測耐打／不耐打試那招屬性的抗性樹果、突擊背心（特殊招式）或其他常見點數性格，牠比預測快／慢試講究圍巾或其他常見點數性格（同一隊不重複的道具照舊）。'
     + '對手的 % 前後各差 1% 內都算對得上；比預測痛時會先看急所（×1.5，不計攻擊方的能力下降、防守方的能力上升）對不對得上，'
     + '遊戲顯示這下是急所就不用改配置；能力變化、特性、場地沒標也會讓結果不同。'
     + '換人：後排（這場帶的、不在場上、還沒倒下）換上來對上場上每隻對手，算法同「出戰選角」的對位表：✔＝換上來先吃牠最痛的一招還打得贏、'
