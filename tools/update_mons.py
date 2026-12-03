@@ -503,10 +503,12 @@ def main(path, only_stats=False):
         row = [cols[f].get(k, '') for k in ('moves', 'abils', 'items', 'mates', 'win', 'lose', 'spreads', 'natures', 'sets', 'megas', 'pct') for f in FMTS]
         if any(row):
             use[key] = row
-    # 超級進化的特性與超級石一定收（超級石：說明寫「超級進化的持有物」的道具，網頁 stoneOf 照說明找每種超級進化帶的那顆）
+    # 超級進化的特性與超級石一定收（超級石：說明寫「超級進化的持有物」的道具，網頁 stoneOf 照說明找每種超級進化帶的那顆）；
+    # 這次規則新開放的持有物（OP.GG isNew，如 1.3.0 的講究頭帶、突擊背心）還沒有使用率統計，也一定收（配招、傷害計算、模擬選得到）
     mega_a = {r[0]: [a for a in r[6].split('.') if a] for r in rows if r[5]}
     pk = lambda cols: {s.split(':')[0] for u in use.values() for c in cols for s in u[c].split()}
-    used_m, used_i = pk((0, 1)), pk((4, 5)) | {k for k, x in items.items() if '超級進化的持有物' in (x.get('effect') or '')}
+    used_m, used_i = pk((0, 1)), pk((4, 5)) | {k for k, x in items.items() if '超級進化的持有物' in (x.get('effect') or '')
+                                                 or (x.get('isNew') and x.get('category') == 'hold-items')}
     used_a = pk((2, 3)) | {k for ks in mega_a.values() for k in ks}
     mv_out = {m['key']: move_row(m) for m in moves.values() if m['key'] in used_m}
     ab_out = {k: [a['name'], clean(a['description'])] for k, a in abils.items() if k in used_a}
@@ -560,7 +562,7 @@ def main(path, only_stats=False):
                'const MOVES = {\n%s\n};\n'
                '// 特性（任一隻常用的，加上超級進化後的特性）：key → [中文名, 效果]\n'
                'const ABILS = {\n%s\n};\n'
-               '// 道具（任一隻常用的，加上全部超級石）：key → [中文名, 效果]\n'
+               '// 道具（任一隻常用的，加上全部超級石、這次規則新開放還沒有統計的）：key → [中文名, 效果]\n'
                'const ITEMS = {\n%s\n};\n'
                '// 可學招式與可能的特性（抓了詳細頁的寶可夢；超級進化沿用原型；不可用與禁用的招式不收）：寶可夢 key → "招式 key 空白分隔|特性 key 空白分隔"\n'
                'const LEARN = {\n%s\n};\n'
