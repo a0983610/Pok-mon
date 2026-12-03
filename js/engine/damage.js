@@ -155,7 +155,9 @@ const WB_TYPE = { sun: 'fire', rain: 'water', sand: 'rock', snow: 'ice' };
 //   生命寶珠 ×1.3（5324）、達人帶效果絕佳時 ×1.2（4915）、電氣球皮卡丘攻擊特攻 ×2；
 // 防守方 side d：抗性樹果受到效果絕佳的該屬性招式傷害減半（只擋第一下）、氣勢披帶 HP 全滿時撐住會倒下的一擊（剩 1 HP）、
 //   氣球浮在空中：地面招式打不到、不吃場地（Showdown items.ts airballoon；被打中就破掉，對戰中自己標「沒有道具」，對戰模擬會打破）；
-// 兩邊都能帶 side ad：講究圍巾速度 ×1.5（不影響傷害，算在 speedOf）
+// 兩邊都能帶 side ad：講究圍巾速度 ×1.5（不影響傷害，算在 speedOf）。
+// 冠軍版 1.3.0 開放（Showdown mods/champions 拿掉 Past，效果沿用主資料 items.ts）：講究頭帶攻擊 ×1.5、講究眼鏡特攻 ×1.5（side a，choice＝
+// 加成的能力索引：撲擊用防禦算不加、欺詐照樣加，Showdown 在攻擊方跑 ModifyAtk）、突擊背心特防 ×1.5（side d）；鎖招、不能用變化招式在對戰模擬
 const TYPE_BY_ZH = Object.fromEntries(TYPES.map(t => [t.zh, t.id]));
 const DMG_ITEMS = {};
 Object.entries(ITEMS).forEach(([k, [, e]]) => {
@@ -166,7 +168,8 @@ Object.entries(ITEMS).forEach(([k, [, e]]) => {
   else if ((m = e.match(/^受到效果絕佳的(.+?)屬性招式時，傷害會減半/)) && TYPE_BY_ZH[m[1]]) DMG_ITEMS[k] = { side: 'd', berry: TYPE_BY_ZH[m[1]] };
 });
 [['life-orb', { side: 'a', final: 5324 }], ['expert-belt', { side: 'a', se: 4915 }], ['light-ball', { side: 'a', mon: 'pikachu', atk: 8192 }],
-  ['focus-sash', { side: 'd', sash: true }], ['air-balloon', { side: 'd', balloon: true }], ['choice-scarf', { side: 'ad', spe: 6144 }]]
+  ['focus-sash', { side: 'd', sash: true }], ['air-balloon', { side: 'd', balloon: true }], ['choice-scarf', { side: 'ad', spe: 6144 }],
+  ['choice-band', { side: 'a', choice: 1 }], ['choice-specs', { side: 'a', choice: 3 }], ['assault-vest', { side: 'd', spd: 6144 }]]
   .forEach(([k, v]) => { if (ITEMS[k]) DMG_ITEMS[k] = v; });
 // 投資＝[能力點數 0～32, 性格 ×10（9 −性格／10／11 ＋性格）]，套在這招用到的那項能力（物理看攻擊／防禦、特殊看特攻／特防）；
 // 下面是快選檔位 [能力點數, 性格 ×10, 名稱]，也可以在畫面上自己輸入點數、選性格（HP 沒有性格）
@@ -331,6 +334,7 @@ function damageCalc(a, d, mk, o) {
   // 監視：防守方這回合才換上來時攻擊／特攻 ×2（Showdown stakeout，!defender.activeTurns；對戰模擬給 a.stakeout）
   if (a.stakeout && aab === 'stakeout') atMods.push(use(aab) && 8192);
   if (ait.atk && family(A) === ait.mon) atMods.push(ait.atk);
+  if (ait.choice === ai) atMods.push(6144);
   atk = Math.max(1, pokeRound(atk * chainMods(atMods, 410, 131072) / 4096));
   let def = d.raw?.[di] ?? statOf(D.bs[di], dsp, di, dnat);
   if (dst && IGNORE_DEF.has(mk)) notes.add('無視對手的能力變化');
@@ -339,6 +343,8 @@ function damageCalc(a, d, mk, o) {
   // 打防禦時：草之毛皮（青草場地）×1.5、毛皮大衣 ×2、神奇鱗片（有異常狀態，d.status）×1.5
   const dfMod = di !== 2 ? 0 : dab === 'grass-pelt' && terr === 'grassy' ? 6144 : dab === 'fur-coat' ? 8192 : dab === 'marvel-scale' && d.status ? 6144 : 0;
   if (dfMod && use(dab)) def = Math.max(1, pokeRound(def * dfMod / 4096));
+  // 打特防時：突擊背心 ×1.5（在沙暴岩石 ×1.5 之後另外乘，同 Showdown：沙暴用 modify 直接改、背心 chainModify 最後才乘）
+  if (di === 4 && dit.spd) def = Math.max(1, pokeRound(def * dit.spd / 4096));
   const contact = (FLAG.contact.has(mk) || (mk === 'shell-side-arm' && cat === 'physical')) && aab !== 'long-reach';
   // 場地對威力的修正：招式本身（廣域戰力、薄霧炸裂 ×1.5）、在地面上的攻擊方該屬性 ×1.3、打在地面上的防守方減半
   const tMove = aGround && ((mk === 'expanding-force' && terr === 'psychic') || (mk === 'misty-explosion' && terr === 'misty'));

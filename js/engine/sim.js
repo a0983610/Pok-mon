@@ -24,14 +24,16 @@ const SIM_REACT = { counter: { cat: 'physical', x: 2 }, 'mirror-coat': { cat: 's
 // 威力看場上狀況、damageCalc 算不了（資料沒有威力）的攻擊招式：威力在 simVarBp 算好再交給 damageCalc（o.bp）；圍攻每下威力不同，見 simBeatUp（o.bps）
 const SIM_VARBP = new Set(['gyro-ball', 'reversal', 'flail', 'fling', 'beat-up', 'electro-ball']);
 // 投擲的威力（Showdown items 的 fling.basePower，資料裡有的道具；超級石都是 80 另外算，沒列的不能丟）；效果另見 simMove
-const SIM_FLING = { 'air-balloon': 10, 'babiri-berry': 10, 'big-root': 10, 'binding-band': 30, 'black-belt': 30, 'black-glasses': 30, 'bright-powder': 10, charcoal: 30,
-  'charti-berry': 10, 'chesto-berry': 10, 'choice-scarf': 10, 'chople-berry': 10, 'colbur-berry': 10, 'damp-rock': 60, 'eject-button': 30, 'electric-seed': 10,
-  'expert-belt': 10, 'fairy-feather': 10, 'focus-band': 10, 'focus-sash': 10, 'grassy-seed': 10, 'haban-berry': 10, 'hard-stone': 100, 'heat-rock': 60, 'iron-ball': 130,
+const SIM_FLING = { 'adrenaline-orb': 30, 'air-balloon': 10, 'assault-vest': 80, 'babiri-berry': 10, 'big-root': 10, 'binding-band': 30, 'black-belt': 30,
+  'black-glasses': 30, 'bright-powder': 10, charcoal: 30, 'charti-berry': 10, 'chesto-berry': 10, 'choice-band': 10, 'choice-scarf': 10, 'choice-specs': 10,
+  'chople-berry': 10, 'colbur-berry': 10, 'damp-rock': 60, 'eject-button': 30, 'electric-seed': 10, 'expert-belt': 10, 'fairy-feather': 10, 'flame-orb': 30,
+  'focus-band': 10, 'focus-sash': 10, 'grassy-seed': 10, 'haban-berry': 10, 'hard-stone': 100, 'heat-rock': 60, 'iron-ball': 130,
   'kasib-berry': 10, 'kings-rock': 30, leek: 60, leftovers: 10, 'leppa-berry': 10, 'life-orb': 30, 'light-ball': 30, 'light-clay': 30, 'lum-berry': 10, magnet: 30,
-  'mental-herb': 10, 'metal-coat': 30, metronome: 30, 'miracle-seed': 30, 'muscle-band': 10, 'mystic-water': 30, 'never-melt-ice': 30, 'occa-berry': 10, 'passho-berry': 10,
-  'poison-barb': 70, 'psychic-seed': 10, 'quick-claw': 80, 'red-card': 10, 'rindo-berry': 10, 'rocky-helmet': 60, 'roseli-berry': 10, 'scope-lens': 30, 'sharp-beak': 50,
-  'shell-bell': 30, 'shuca-berry': 10, 'silk-scarf': 10, 'sitrus-berry': 10, 'smooth-rock': 10, 'soft-sand': 10, 'spell-tag': 30, 'terrain-extender': 60,
-  'twisted-spoon': 30, 'white-herb': 10, 'wide-lens': 10, 'wise-glasses': 10, 'yache-berry': 10, 'zoom-lens': 10 };
+  'mental-herb': 10, 'metal-coat': 30, metronome: 30, 'miracle-seed': 30, 'mirror-herb': 30, 'muscle-band': 10, 'mystic-water': 30, 'never-melt-ice': 30,
+  'occa-berry': 10, 'passho-berry': 10, 'poison-barb': 70, 'psychic-seed': 10, 'quick-claw': 80, 'red-card': 10, 'rindo-berry': 10, 'rocky-helmet': 60,
+  'roseli-berry': 10, 'scope-lens': 30, 'sharp-beak': 50, 'shell-bell': 30, 'shuca-berry': 10, 'silk-scarf': 10, 'sitrus-berry': 10, 'smooth-rock': 10,
+  'soft-sand': 10, 'spell-tag': 30, 'terrain-extender': 60, 'toxic-orb': 30, 'twisted-spoon': 30, 'weakness-policy': 80, 'white-herb': 10, 'wide-lens': 10,
+  'wise-glasses': 10, 'yache-berry': 10, 'zoom-lens': 10 };
 const simFlingBp = it => !it ? 0 : isStone(it) ? 80 : SIM_FLING[it] || 0;
 // 一擊必殺（Showdown data/moves.ts 的 ohko、sim/battle-actions.ts 的命中判定；冠軍版 mod 沒改）：命中率固定 30（不吃 simAcc 的修正，
 // 雙方任一隻特性無防守就必中）；絕對零度不是冰屬性的用時命中率 20、打冰屬性沒有效果；特性結實不受影響（破格無視結實）；打中就倒下（氣勢披帶、挺住撐得住）。
@@ -357,7 +359,7 @@ const SIM_ST0 = () => ({ atk: 0, def: 0, spa: 0, spd: 0, spe: 0, acc: 0, eva: 0 
 
 // 上場的一隻：key 這場的型態、set 配招（能算傷害的攻擊招式與 SIM_SUP 有的輔助招；沒有招式就用 Showdown 前 4 招 defaultSet）、
 // item 道具（沒給照 battler）、s 哪一方。能力點數、性格、特性同 battler；其餘是場上狀態：hp、item（會被打掉、用掉）、st 能力變化、
-// lock 講究圍巾鎖住的招式、chg 蓄力中的招式、hide 蓄力時打不到、rech 下一回合要休息、in 第幾回合上場（擊掌奇襲用）、kos 打倒幾隻、
+// lock 講究道具鎖住的招式、chg 蓄力中的招式、hide 蓄力時打不到、rech 下一回合要休息、in 第幾回合上場（擊掌奇襲用）、kos 打倒幾隻、
 // out 有沒有上過場、status 異常狀態（tox 劇毒累積、slp 還要睡幾次、frz 冰凍還剩幾次出招機會）、v 換下場就清掉的狀態（sub 替身 HP、taunt、enc／encK 再來一次、seed、
 // curse、yawn、focus、charge、trap、prot／endure／stall／protUsed 守住類、flinch 這回合畏縮、conf 混亂還剩幾次出招機會、fallen 大將算的倒下隻數、
 // types／pt 變幻自如換過的屬性與這次上場發動過了（simProtean）、dis 被定身的招式 { k, n 還剩幾次回合結束 }（詛咒之軀）、
@@ -382,7 +384,7 @@ const SIM_STRUGGLE = 'struggle';
 const simCat = k => k === SIM_STRUGGLE ? 'physical' : MOVES[k][2];
 const simMoveZh = k => k === SIM_STRUGGLE ? '掙扎' : MOVES[k][0];
 // 掙扎的傷害（Showdown getDamage：威力 50、物理接觸、沒有屬性，照一般公式但沒有本系與屬性相剋）。照 Showdown 的順序算常見的修正：
-// 威力：技術高手 ×1.5、硬爪 ×1.3、力量頭帶 ×1.1｜攻擊：大力士／瑜伽之力 ×2、活力 ×1.5、毅力（有異常）×1.5｜防禦：毛皮大衣 ×2、神奇鱗片（有異常）×1.5｜
+// 威力：技術高手 ×1.5、硬爪 ×1.3、力量頭帶 ×1.1｜攻擊：大力士／瑜伽之力 ×2、活力 ×1.5、毅力（有異常）×1.5、講究頭帶 ×1.5｜防禦：毛皮大衣 ×2、神奇鱗片（有異常）×1.5｜
 // 急所 ×1.5（crit：不看自己降低的攻擊、對手提升的防禦，牆沒有作用）→ 亂數 → 灼傷 ×0.5（毅力不減）→ 牆 ×0.5、生命寶珠 ×1.3、多重鱗片／幻影防守（滿血）×0.5、毛茸茸 ×0.5
 function simStruggleDmg(st, A, D, rnd, crit = false) {
   const aab = A.b.ab, dab = D.b.ab, scr = st.sd[+D.id[0]].scr;
@@ -390,7 +392,7 @@ function simStruggleDmg(st, A, D, rnd, crit = false) {
   const [asp, anat] = invAt(A.b, 1, A.b.atkInv), [dsp, dnat] = invAt(D.b, 2, D.b.defInv);
   const bp = md(50, [aab === 'technician' && 6144, aab === 'tough-claws' && 5325, A.item === 'muscle-band' && 4505]);
   const atk = md(stageStat(statOf(MON[simFk(A)].bs[1], asp, 1, anat), crit ? Math.max(0, A.st.atk) : A.st.atk),
-    [['huge-power', 'pure-power'].includes(aab) && 8192, aab === 'hustle' && 6144, aab === 'guts' && !!A.status && 6144]);
+    [['huge-power', 'pure-power'].includes(aab) && 8192, aab === 'hustle' && 6144, aab === 'guts' && !!A.status && 6144, A.item === 'choice-band' && 6144]);
   const def = md(stageStat(statOf(MON[simFk(D)].bs[2], dsp, 2, dnat), crit ? Math.min(0, D.st.def) : D.st.def), [dab === 'fur-coat' && 8192, dab === 'marvel-scale' && !!D.status && 6144]);
   const b0 = Math.floor(Math.floor(Math.floor(22 * bp * atk) / def) / 50) + 2, base = crit ? Math.floor(b0 * 1.5) : b0;
   let d = Math.floor(base * (rnd ? 85 + Math.floor(rnd() * 16) : 92.5) / 100);
@@ -909,8 +911,8 @@ function simAte(st, s, M, it, again = false, pouched = false) {
 }
 // 能力變化 d：foe＝造成的一方（對手造成的才看恆淨之軀、鏡甲、不服輸、好勝）；唱反調反過來、單純加倍（Showdown onChangeBoost，在恆淨之軀等之前）；
 // 白色香草把降低的恢復（用掉）。回傳有沒有變。
-// mirrored＝鏡甲反彈回來的（Showdown mirrorarmor：effect 是鏡甲的不再反彈，雙方都是鏡甲時不會一直彈）
-function simBoost(st, s, M, d, foe, mirrored = false) {
+// mirrored＝鏡甲反彈回來的（Showdown mirrorarmor：effect 是鏡甲的不再反彈，雙方都是鏡甲時不會一直彈）；herb＝模仿香草抄來的（對面的模仿香草不再抄回去）
+function simBoost(st, s, M, d, foe, mirrored = false, herb = false) {
   if (M.hp <= 0) return false;
   let ch = Object.entries(d).map(([k, v]) => [k, M.b.ab === 'contrary' ? -v : M.b.ab === 'simple' ? v * 2 : v]);
   if (foe != null) {
@@ -940,12 +942,35 @@ function simBoost(st, s, M, d, foe, mirrored = false) {
   // 這回合能力有上升過（Showdown statsRaisedThisTurn；魅誘之聲、妒火看）、有降低過（statsLoweredThisTurn；洩憤看）
   if (done.some(([, v]) => v > 0)) M.v.up = st.turn;
   if (done.some(([, v]) => v < 0)) M.v.down = st.turn;
+  if (!herb && simAct(st, s) === M) simHerbSee(st, 1 - s, done);
   if (M.item === 'white-herb' && Object.values(M.st).some(v => v < 0)) {
     Object.keys(M.st).forEach(k => { if (M.st[k] < 0) M.st[k] = 0; });
     simLoseItem(M);
     simLog(st, `${simName(st, s, M)}用白色香草把降低的能力恢復`);
   }
   return done.length > 0;
+}
+// 模仿香草（冠軍版 1.3.0 開放；Showdown mirrorherb，效果沿用主資料）：t 這方場上那隻帶著時，對手場上那隻的能力實際提升的（ch＝[能力, 變化]，
+// 已照唱反調、單純、到頂截過；onFoeAfterBoost 只收 > 0 的）先記在 v.mh 累加，等這個行動結束才用（simHerb）
+function simHerbSee(st, t, ch) {
+  const O = simAct(st, t), ups = ch.filter(([, v]) => v > 0);
+  if (!ups.length || O.hp <= 0 || O.item !== 'mirror-herb') return;
+  const mh = { ...O.v.mh };
+  ups.forEach(([k, v]) => { mh[k] = (mh[k] || 0) + v; });
+  O.v.mh = mh;
+}
+// 模仿香草用掉（Showdown mirrorherb onAnyAfterMove、onAnySwitchIn（出場效果與種子之後）、onResidual 29）：記下的提升照抄給自己
+// （useItem：要還站著、道具還在；抄來的提升 simBoost herb，對面的模仿香草不再抄回去）
+function simHerb(st) {
+  [0, 1].forEach(t => {
+    const O = simAct(st, t), b = O.v.mh;
+    if (!b) return;
+    delete O.v.mh;
+    if (O.hp <= 0 || O.item !== 'mirror-herb') return;
+    simLoseItem(O);
+    simLog(st, `${simName(st, t)}用掉了${ITEMS['mirror-herb'][0]}`);
+    simBoost(st, t, O, b, null, false, true);
+  });
 }
 // M 會不會陷入異常狀態 x（屬性、特性免疫；src＝造成的寶可夢，特性腐蝕能讓毒、鋼屬性中毒）。
 // 天氣場地（Showdown）：晴天不會冰凍（sunnyday onImmunity frz）、晴天時特性葉片防守不會陷入異常（leafguard）；
@@ -1089,7 +1114,8 @@ function simTrace(st, s, M) {
   M.b = { ...M.b, ab: T.b.ab };
   simLog(st, `${simName(st, s, M)}的${abilZh('trace')}：抄了${simName(st, 1 - s)}的${abilZh(T.b.ab)}`);
 }
-// 場地種子（SIM_SEED）：雙方場上的帶著和現在場地相同的種子就用掉、能力 +1（上場時、場地變了的時候都看；Showdown onStart／onTerrainChange）
+// 場地種子（SIM_SEED）：雙方場上的帶著和現在場地相同的種子就用掉、能力 +1（上場時、場地變了的時候都看；Showdown onStart／onTerrainChange）。
+// 上場時（出場效果 simEntry 之後都接著呼叫這裡）最後再看模仿香草（Showdown onAnySwitchIn 優先度 −3，在出場特性、種子之後）
 function simSeeds(st) {
   [0, 1].forEach(s => {
     const M = simAct(st, s), x = SIM_SEED[M.item];
@@ -1098,6 +1124,16 @@ function simSeeds(st) {
     simLoseItem(M);
     simBoost(st, s, M, x[1]);
   });
+  simHerb(st);
+}
+// 膽怯球（冠軍版 1.3.0 開放；Showdown adrenalineorb onAfterBoost，效果沿用主資料）：t 這方的 T 吃到威嚇就用掉、速度 +1。威嚇被特性擋下
+// （恆淨之軀、我行我素、鏡甲…，Showdown 是把 boost.atk 刪掉）照樣發動；cap＝攻擊已經到底降不下去（boost.atk 截成 0）、或速度已經 +6 時不發動；
+// 有替身時威嚇沒有作用（不走 boost），不會呼叫這裡
+function simAdrenaline(st, t, T, cap = false) {
+  if (T.item !== 'adrenaline-orb' || T.hp <= 0 || cap || T.st.spe >= 6) return;
+  simLoseItem(T);
+  simLog(st, `${simName(st, t)}的${ITEMS['adrenaline-orb'][0]}發動`);
+  simBoost(st, t, T, { spe: 1 });
 }
 // 威嚇（出場特性）：s 這方的 M 出場時，對手場上那隻照 intimidateOn 改攻擊／特攻（同出戰選角的對位：不吃威嚇的特性不降，
 // 不服輸、好勝等反而上升）；對手場上那隻倒下了就沒有作用。降了能力的帶白色香草就恢復（用掉）
@@ -1108,14 +1144,19 @@ function simIntimidate(st, s, M) {
   // 有替身的不受影響（Showdown intimidate：target 有 substitute 就 -immune）；鏡甲反彈回威嚇的那隻（mirrorarmor onTryBoost，
   // 反彈的那下照 simBoost 看威嚇方的恆淨之軀、不服輸等）
   if (T.v.sub) return simLog(st, `${who}有替身，不受影響`);
-  if (T.b.ab === 'mirror-armor') { simLog(st, `${who}的${abilZh('mirror-armor')}把威嚇反彈回去`); simBoost(st, s, M, { atk: -1 }, 1 - s, true); return; }
-  if (!e) return simLog(st, `${who}不受影響`);
+  if (T.b.ab === 'mirror-armor') { simLog(st, `${who}的${abilZh('mirror-armor')}把威嚇反彈回去`); simBoost(st, s, M, { atk: -1 }, 1 - s, true); simAdrenaline(st, 1 - s, T); return; }
+  if (!e) { simLog(st, `${who}不受影響`); simAdrenaline(st, 1 - s, T); return; }
+  const atk0 = T.st.atk;
   const done = [['atk', e[0]], ['spa', e[1]]].filter(([, v]) => v)
     .map(([k, v]) => { const was = T.st[k]; T.st[k] = Math.max(-6, Math.min(6, was + v)); return [k, T.st[k] - was]; }).filter(([, v]) => v);
   simLog(st, `${who}${done.map(([k, v]) => `${SIM_STAT_ZH[k]} ${v > 0 ? '+' : '−'}${Math.abs(v)}`).join('、') || '能力已經到底'}`);
   // 同 simBoost 的 v.up／v.down（Showdown 威嚇走 boost：statsRaisedThisTurn／statsLoweredThisTurn）
   if (done.some(([, v]) => v > 0)) T.v.up = st.turn;
   if (done.some(([, v]) => v < 0)) T.v.down = st.turn;
+  // 威嚇方的模仿香草抄 T 上升的：不服輸在 Showdown 是先 −1 再另外 +2（抄的是那個 +2，到頂截掉），這裡 done 是合起來的，另外算
+  simHerbSee(st, s, T.b.ab === 'defiant' ? (atk0 > -6 ? [['atk', Math.min(2, 7 - atk0)]] : []) : done);
+  // 膽怯球：看門犬照樣發動（Showdown 擋下威嚇的 −1 再自己 +1）；威嚇的 −1（唱反調 +1）因為攻擊已經到底（到頂）沒變就不發動
+  simAdrenaline(st, 1 - s, T, T.b.ab !== 'guard-dog' && (T.b.ab === 'contrary' ? atk0 >= 6 : atk0 <= -6));
   if (T.item === 'white-herb' && Object.values(T.st).some(v => v < 0)) {
     Object.keys(T.st).forEach(k => { if (T.st[k] < 0) T.st[k] = 0; });
     simLoseItem(T);
@@ -1234,7 +1275,8 @@ function simFutile(st, s, k) {
     default: return false;
   }
 }
-// 一方這回合能做的：招式（再來一次鎖住的那招；講究圍巾鎖住的那招（圍巾被拍落就解除，Showdown choicelock）；PP 用完的、被挑釁時的輔助招、被定身的招式、
+// 一方這回合能做的：招式（再來一次鎖住的那招；講究道具鎖住的那招（SIM_CHOICE，道具被拍落就解除，Showdown choicelock）；PP 用完的、被挑釁時的輔助招、
+// 帶突擊背心時的變化招式、被定身的招式、
 // 上一次剛用過的巨力錘（SIM_TWICE）、被封印的招式（simImpr）不能選；
 // 擊掌奇襲、迎頭一擊要上場後第一回合；珍藏要其他招式都用過；一定失敗的輔助招不列，見 simFutile）、換人（後排還站著的；背水一戰、被對手的踩影困住、
 // 被綁住類綁著、被蛸固纏住、被縫影縫住（用的那隻還在場上，simBound；幽靈屬性不受影響）不能換，特性逃跑的都能換）。
@@ -1246,14 +1288,19 @@ const SIM_IDLE = 2;
 const simImpr = (st, s, k) => { const T = simAct(st, 1 - s); return !!T.v.impr && T.hp > 0 && T.moves.includes(k); };
 // 珍藏用不了：只有這一招、或其他招式這場還有沒用過的（冠軍版選不到：Showdown mods/champions lastresort onDisableMove，#12469）
 const simLastResortNo = M => M.moves.length < 2 || M.moves.some(x => x !== 'last-resort' && !M.used?.[x]);
+// 講究道具（Showdown isChoice：講究圍巾、講究頭帶、講究眼鏡）：出招就鎖住那一招（M.lock，見 simMove），道具被拍落、交換掉就不鎖
+// （choicelock onDisableMove 看 getItem().isChoice；魔法空間時道具收起來也不鎖，結束後照舊鎖）
+const SIM_CHOICE = new Set(['choice-scarf', 'choice-band', 'choice-specs']);
+// 突擊背心（Showdown assaultvest onDisableMove）：變化招式不能選
+const simVestNo = (M, k) => M.item === 'assault-vest' && simCat(k) === 'status';
 function simOpts(ctx, st, s) {
   const M = simAct(st, s), T = simAct(st, 1 - s);
   if (M.rech) return [{ t: 'rech' }];
   if (M.chg) return [{ t: 'mv', k: M.chg }];
   if (M.v.rage) return [{ t: 'mv', k: M.v.rage.k }];
-  const ks = M.v.enc && M.moves.includes(M.v.encK) && M.pp[M.v.encK] > 0 ? [M.v.encK] : M.lock && M.item === 'choice-scarf' && M.moves.includes(M.lock) ? [M.lock] : M.moves;
+  const ks = M.v.enc && M.moves.includes(M.v.encK) && M.pp[M.v.encK] > 0 ? [M.v.encK] : M.lock && SIM_CHOICE.has(M.item) && M.moves.includes(M.lock) ? [M.lock] : M.moves;
   // 被無理取鬧：上一次用的招不能再選（Showdown torment onDisableMove）；重力時 SIM_GRAV 的招不能選（gravity onDisableMove）
-  const can = ks.filter(k => M.pp[k] > 0 && !(M.v.taunt && SIM_SUP[k]) && M.v.dis?.k !== k && !(SIM_TWICE.has(k) && M.last === k)
+  const can = ks.filter(k => M.pp[k] > 0 && !(M.v.taunt && SIM_SUP[k]) && !simVestNo(M, k) && M.v.dis?.k !== k && !(SIM_TWICE.has(k) && M.last === k)
     && !(M.v.hblock && SIM_HEALMV.has(k)) && !(M.v.tchop && simSound(k)) && !simImpr(st, s, k) && !(k === 'last-resort' && simLastResortNo(M))
     && !(M.v.torment && M.last === k) && !(st.grav && SIM_GRAV.has(k)));
   let mv = !can.length ? [{ t: 'mv', k: SIM_STRUGGLE }]
@@ -1934,8 +1981,10 @@ function simAbsorb(st, s, M, T, k) {
 // （alive＝T 吃了這一下還站著；倒下的不會提升能力）。回傳有沒有發動
 // 另外（每下、只看接觸，Showdown onDamagingHit／onSourceDamagingHit）：孢子 30%（11% 睡眠、10% 麻痺、9% 中毒；草屬性、防塵、防塵護目鏡不受）、
 // 毒手（M 的特性：30% 讓 T 中毒）、木乃伊（M 的特性變成木乃伊）、遊魂（T 還站著就和 M 交換特性）（引爆在 simMove 傷害結算之後）；
-// 機率性的期望值模式不算
-function simHitEffect(st, s, M, T, k, rnd, type, alive = true, contact = false) {
+// 機率性的期望值模式不算。
+// 弱點保險（冠軍版 1.3.0 開放；Showdown weaknesspolicy onDamagingHit，在特性之後）：se＝這下效果絕佳（呼叫端給：固定傷害、一擊必殺不算，
+// 畫皮擋下的那下不會呼叫這裡），T 還站著就用掉、攻擊和特攻 +2（不影響這招後面幾下的傷害，不算發動）
+function simHitEffect(st, s, M, T, k, rnd, type, alive = true, contact = false, se = false) {
   let on = false;
   if (T.b.ab === 'spicy-spray' && M.hp > 0) on = simStatus(st, s, M, 'brn', rnd, T);
   const cs = SIM_CONTACT_ST[T.b.ab];
@@ -1961,6 +2010,11 @@ function simHitEffect(st, s, M, T, k, rnd, type, alive = true, contact = false) 
     // 遇水凝固（超級席多藍恩，Showdown watercompaction onDamagingHit）：被水屬性招式打中防禦 +2
     : T.b.ab === 'water-compaction' && type === 'water' ? { def: 2 } : null;
   if (self && alive) on = simBoost(st, 1 - s, T, self) || on;
+  if (se && alive && T.item === 'weakness-policy') {
+    simLoseItem(T);
+    simLog(st, `${simName(st, 1 - s)}的${ITEMS['weakness-policy'][0]}發動`);
+    simBoost(st, 1 - s, T, { atk: 2, spa: 2 });
+  }
   return on;
 }
 // 接觸招式打中 T 一下，攻擊方 M 吃的接觸懲罰（Showdown onDamagingHit）：凸凸頭盔 1/6、粗糙皮膚 1/8；w＝權重（期望值模式是打到這一下的機率）
@@ -2006,7 +2060,7 @@ function simStance(st, s, M, k) {
 // s 這方的 M 用招式 k 打對手場上那隻；oa＝對手這回合的選擇、oWill＝對手這回合還會出招（突襲、快手還擊、守住類、再來一次看這個）；
 // rnd 亂數（null＝期望值：傷害取平均、命中率不到 100 的傷害乘命中率、不會急所、麻痺不會不能動、冰凍不會提早融化、混亂不會打到自己、
 // 機率不到 100% 的追加效果不算）；pick(st, s) 打完換人、被吹走時換上誰
-// called＝被仿效叫出來的招（Showdown useMove）：不再做出招前的檢查（睡眠、麻痺…）、不扣 PP、不鎖講究圍巾、不改「上一招」；'prank'＝帶著惡作劇之心的加成
+// called＝被仿效叫出來的招（Showdown useMove）：不再做出招前的檢查（睡眠、麻痺…）、不扣 PP、不鎖講究道具、不改「上一招」；'prank'＝帶著惡作劇之心的加成
 function simMove(ctx, st, s, k, oa, oWill, rnd, pick, called = false) {
   // 破格（Showdown moldbreaker onModifyMove ignoreAbility ＋ suppressingAbility）：出招期間對手可被無視（flags.breakable）的特性當作沒有
   // （精神力擋畏縮、恆淨之軀擋降能力、我行我素擋混亂…都不算）；T.b 換成特性空白的複本，出完招或有人換下場（simSwitch）就換回來。
@@ -2110,7 +2164,7 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
     // 這場用過的招式（珍藏用；Showdown deductPP 的 moveSlot.used，換下場也不清）；每次換新的物件，複製的局面才不會互相改到
     M.used = { ...M.used, [k]: 1 };
   }
-  if (!called && M.item === 'choice-scarf' && !M.lock) M.lock = k;
+  if (!called && SIM_CHOICE.has(M.item) && !M.lock) M.lock = k;
   // 女王的威嚴、尾甲、鮮豔之軀（Showdown onFoeTryMove，比變幻自如的 PrepareHit 早，所以擋下時變幻自如不發動；破格無視）：
   // 打牠的招式（攻擊招式、打對手的輔助招）先制等級大於 0 就失敗
   if (T.hp > 0 && (!SIM_SUP[k] || SIM_SUP[k].tgt) && ['queenly-majesty', 'armor-tail', 'dazzling'].includes(T.b.ab) && M.b.ab !== 'mold-breaker' && simPri(st, M, k) > 0) {
@@ -2286,7 +2340,7 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
         }
         // 還站著：傷害不到剩下的 HP，或滿血有氣勢披帶／結實、或挺住撐得住（碎裂鎧甲等照樣發動）
         const alive = dmg < T.hp || (!!endu && T.hp >= T.max) || !!T.v.endure;
-        if ((h || !disg) && (rnd || wh >= 0.5) && simHitEffect(st, s, M, T, k, rnd, ty, alive, contact) && h < n - 1 && !r.fixed) { cur = simCalc(ctx, st, M, T, k, r.crit, !oWill); rCrit = null; }
+        if ((h || !disg) && (rnd || wh >= 0.5) && simHitEffect(st, s, M, T, k, rnd, ty, alive, contact, r.eff > 1 && !r.fixed) && h < n - 1 && !r.fixed) { cur = simCalc(ctx, st, M, T, k, r.crit, !oWill); rCrit = null; }
         // 接觸懲罰每打中一下扣一次（期望值模式照打到這一下的機率 wh），見 pend
         if (contact) pend = wh;
         if (!T.v.endure && dmg >= T.hp) break;
@@ -2343,10 +2397,11 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
           if (!simGround(st, T)) simLog(st, `${tn}被擊落到地面`);
           T.v.smack = true; delete T.v.mrise;
         }
-        // 投擲的道具效果（Showdown fling：光之球麻痺、毒針中毒、王者之證畏縮；樹果、香草由對手吃下）
+        // 投擲的道具效果（Showdown fling：光之球麻痺、毒針中毒、火焰寶珠灼傷、劇毒寶珠劇毒、王者之證畏縮；樹果、白色／心靈香草由對手吃下，模仿香草沒有效果）
         const fl = k === 'fling' && T.hp > 0 ? M.v.fling : '';
         if (fl === 'light-ball') simStatus(st, 1 - s, T, 'par', rnd, M);
         else if (fl === 'poison-barb') simStatus(st, 1 - s, T, 'psn', rnd, M);
+        else if (fl === 'flame-orb' || fl === 'toxic-orb') simStatus(st, 1 - s, T, fl === 'flame-orb' ? 'brn' : 'tox', rnd, M);
         else if (fl === 'kings-rock') { if (oWill && T.b.ab !== 'inner-focus') T.v.flinch = true; }
         else if (fl === 'white-herb') { Object.keys(T.st).forEach(q => { if (T.st[q] < 0) T.st[q] = 0; }); simLog(st, `${tn}吃了白色香草`); }
         else if (fl === 'mental-herb') { delete T.v.taunt; delete T.v.enc; delete T.v.encK; delete T.v.dis; delete T.v.hblock; delete T.v.attract; delete T.v.torment; simLog(st, `${tn}吃了心靈香草`); }
@@ -2543,7 +2598,7 @@ function simEnd(ctx, st, rnd) {
     T.hits = (T.hits || 0) + 1;
     simLog(st, `預知未來${cz}打中${tn} −${simPct(d, T.max)}%（剩 ${simPct(T.hp, T.max)}%）${simMbNote(st, T, src)}${held ? `，靠${held}撐住` : ''}${T.hp <= 0 ? '，倒下' : ''}`);
     if (crit && T.hp > 0 && T.b.ab === 'anger-point' && T.st.atk < 6) { T.st.atk = 6; simLog(st, `${tn}的${abilZh('anger-point')}：攻擊提升到最高`); }
-    simHitEffect(st, f.ss, src, T, k, rnd, r.type, T.hp > 0, false);
+    simHitEffect(st, f.ss, src, T, k, rnd, r.type, T.hp > 0, false, r.eff > 1);
     simOnHit(st, f.ss, src, T, k, 1, rnd, false);
     simSitrus(st, f.s, T);
   });
@@ -2671,9 +2726,19 @@ function simEnd(ctx, st, rnd) {
     simLog(st, `${simName(st, s)}的${abilZh('moody')}發動`);
     simBoost(st, s, M, { ...(up && { [up]: 2 }), ...(down && { [down]: -1 }) });
   });
+  // 火焰寶珠、劇毒寶珠（冠軍版 1.3.0 開放；Showdown flameorb／toxicorb onResidualOrder 28、subOrder 3，在加速、心情不定之後）：自己陷入灼傷／劇毒
+  // （trySetStatus 的來源是自己：已經有異常、火屬性／毒鋼屬性、特性免疫照 simCanStatus 不會，神秘守護擋不住；劇毒從下一回合結束開始扣）
+  each((M, s) => {
+    const x = M.item === 'flame-orb' ? 'brn' : M.item === 'toxic-orb' ? 'tox' : '';
+    if (!x || !simCanStatus(st, M, x, M)) return;
+    simLog(st, `${simName(st, s)}的${ITEMS[M.item][0]}發動`);
+    simStatus(st, s, M, x, rnd, M);
+  });
   // 飽了又餓（Showdown hungerswitch onResidualOrder 29）：莫魯貝可每回合結束在飽腹花紋、空腹花紋之間切換（v.hangry，換下場變回飽腹；氣場輪的屬性跟著變）
   // 換型態（formeChange → setSpecies）：屬性變回圖鑑的（浸水、加上的屬性都清掉）、速度互換換來的速度也恢復
   each((M, s) => { if (M.b.ab === 'hunger-switch' && simFk(M) === 'morpeko') { M.v.hangry = !M.v.hangry; simSetTypes(M); delete M.v.spe; delete M.v.raw; simLog(st, `${simName(st, s)}變成${M.v.hangry ? '空腹' : '飽腹'}花紋`); } });
+  // 模仿香草（onResidualOrder 29）：抄加速、心情不定等回合結束的提升
+  if (!simOver(st)) simHerb(st);
   st.sd.forEach(side => side.mons.forEach(m => {
     delete m.v.prot; delete m.v.endure; delete m.v.flinch; delete m.v.roost; delete m.v.beak;
     // 交換場地的 allyswitch 狀態同 stall：這回合沒用就消失
@@ -2735,6 +2800,7 @@ function simTurn(ctx, st, acts0, rnd, tie, pick) {
     const o = 1 - s, oWill = !done[o] && (acts[o].t === 'mv' || acts[o].t === 'rech') && st.sd[o].act === start[o] && simAct(st, o).hp > 0;
     simMove(ctx, st, s, acts[s].k, acts[o], oWill, rnd, pick);
     done[s] = true;
+    simHerb(st);
     simUpdate(st);
   });
   if (!simOver(st)) simEnd(ctx, st, rnd);

@@ -15,7 +15,7 @@
 //     對幾隻對手打（見 cover），列出有差異的項目與模擬不會出的招（上面的隨機組合只抽前幾名的預設 4 招，覆蓋不到的靠這個）
 //   node tools/sim_check.js team [組數 200] [每組場數 200] [種子 7]   3 對 3：換人相關的（撒菱類、出場特性、急速折返、紅牌、吼叫、接棒…）要有後排才比得到（見 team）
 // 雙方的配招、點數、性格、特性、道具都照模擬用的（Showdown 統計的預設：simMon），Showdown 用「[Gen 9 Champions] Custom Game」（Lv50、不驗隊伍）。
-// 想出的招不能選（PP 用完、被挑釁、定身、巨力錘連用、再來一次或講究圍巾鎖在別招、珍藏還有其他招沒用過）時兩邊都改出招式欄第一個能選的；擊掌奇襲類上場第一回合以後不當備用。
+// 想出的招不能選（PP 用完、被挑釁、定身、巨力錘連用、再來一次或講究道具鎖在別招、帶突擊背心的變化招式、珍藏還有其他招沒用過）時兩邊都改出招式欄第一個能選的；擊掌奇襲類上場第一回合以後不當備用。
 // 注意：Showdown 不一定跟得上遊戲改版，查到的這類招式資料比對前先改成冠軍版的（SD_FIX）；moves 模式比的是沒改的原始資料。
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const R = path.resolve(__dirname, '..');
@@ -30,7 +30,8 @@ vm.createContext(ctxG);
 vm.runInContext(['base-stats.js', 'mons-data.js', 'js/engine/core.js', 'js/engine/roles.js', 'js/engine/damage.js', 'js/engine/sim.js']
   .map(f => fs.readFileSync(path.join(R, f), 'utf8')).join('\n;\n') + `
 ;globalThis.E = { MONS, MON, MOVES, ITEMS, ABILS, ABIL_ZH, SIM_FIRST, SIM_SUP, SIM_PRI, SIM_TWICE, simMon, simStart, simTurn, simOver, simWinner, simAct, simCtx, simGreedyPick,
-  simCanUse, statOf, natOf, stoneOf, isStone, useOf, defaultSet, SIM_HEALMV, simSound, simBench, simNeed, simReplace, simOpts, simImpr, simLastResortNo, SIM_GRAV };`, ctxG);
+  simCanUse, statOf, natOf, stoneOf, isStone, useOf, defaultSet, SIM_HEALMV, simSound, simBench, simNeed, simReplace, simOpts, simImpr, simLastResortNo, SIM_GRAV,
+  SIM_CHOICE, simVestNo };`, ctxG);
 const E = ctxG.E;
 const alnum = s => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -127,7 +128,7 @@ function ourAct(st, s, k) {
     && !(M.v.hblock && E.SIM_HEALMV.has(x)) && !(M.v.tchop && E.simSound(x)) && !E.simImpr(st, s, x) && !(x === 'last-resort' && E.simLastResortNo(M))
     && !(M.v.torment && M.last === x) && !(st.grav && E.SIM_GRAV.has(x))
     && !(M.v.enc && M.moves.includes(M.v.encK) && M.pp[M.v.encK] > 0 && M.v.encK !== x)
-    && !(M.lock && M.item === 'choice-scarf' && M.moves.includes(M.lock) && M.lock !== x);
+    && !(M.lock && E.SIM_CHOICE.has(M.item) && M.moves.includes(M.lock) && M.lock !== x) && !E.simVestNo(M, x);
   // 擊掌奇襲類上場第一回合以後兩邊都改出備用招（模擬的 simOpts 本來就不列，Showdown 能選但一定失敗；同 sdChoice）
   const first = x => E.SIM_FIRST.has(x) && M.in !== st.turn;
   if (ok(k) && !first(k)) return { t: 'mv', k };

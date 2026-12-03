@@ -49,6 +49,8 @@ function itemNote(v) {
   if (v.final) return '×1.3';
   if (v.se) return '效果絕佳時 ×1.2';
   if (v.spe) return '速度 ×1.5';
+  if (v.choice) return `${v.choice === 1 ? '攻擊' : '特攻'} ×1.5，只能連用同一招`;
+  if (v.spd) return '特防 ×1.5，不能用變化招式';
   return '皮卡丘攻擊、特攻 ×2';
 }
 const itemRank = v => v.type || v.berry ? 1 + IDS.indexOf(v.type || v.berry) : 0;

@@ -40,7 +40,7 @@ const FILES = ['base-stats.js', 'mons-data.js', 'js/engine/core.js', 'js/engine/
 const NAMES = ['MONS', 'MON', 'MOVES', 'TYPES', 'IDX', 'ITEMS', 'ABILS', 'FIELD_ZH', 'HITS', 'SIM_SUP', 'SIM_STATUS_ZH', 'SIM_HAZ_ZH', 'SIM_MAX_TURN', 'abilZh',
   'simMon', 'simItems', 'simStart', 'simTurn', 'simReplace', 'simPhase', 'simPhaseOpts', 'simDecide', 'simSearch', 'simGreedyPick', 'simRng', 'simHash', 'simKey',
   'simBaseKey', 'simCtx', 'simClone', 'simHit', 'simExp', 'simAcc', 'simSwitch', 'simSpeed', 'simFaster', 'simTypes', 'simWx', 'simTer', 'simWinner', 'simDraw',
-  'simPri', 'FLAG', 'SIM_SEC', 'SIM_RECOIL', 'SIM_DRAIN', 'SIM_STANCE', 'bringPlan', 'SIM_OHKO', 'simMoveZh', 'simMoveType', 'WX_AB', 'TER_AB'];
+  'simPri', 'FLAG', 'SIM_SEC', 'SIM_RECOIL', 'SIM_DRAIN', 'SIM_STANCE', 'bringPlan', 'SIM_OHKO', 'simMoveZh', 'simMoveType', 'WX_AB', 'TER_AB', 'simVestNo'];
 // 出戰選角（bringPlan）要用的 traitScan 在網頁的 js/ui/team.js（整個檔一載入就會碰畫面元素）：只取 THREAT_N 和 NO_WEATHER～traitScan 那一段（同 tools/sim_ai.js）
 function traitSrc(txt) {
   const a = txt.indexOf('const NO_WEATHER'), b = txt.indexOf('\nconst warnShort'), t = txt.match(/^const THREAT_N = .*$/m);
@@ -418,7 +418,7 @@ function cantText(E, st, O) {
   const M = st.sd[0].mons[st.sd[0].act];
   if (!O.every(o => o.t === 'mv' || o.t === 'sw')) return '';
   const can = new Set(O.filter(o => o.t === 'mv').map(o => o.k));
-  const why = k => M.pp[k] <= 0 ? 'PP 用完' : k === 'destiny-bond' && M.v.db ? '同命連續使用會失敗' : M.v.taunt && E.SIM_SUP[k] ? '被挑釁' : M.v.dis?.k === k ? '被定身' : M.lock && M.lock !== k ? '講究鎖住別的招'
+  const why = k => M.pp[k] <= 0 ? 'PP 用完' : k === 'destiny-bond' && M.v.db ? '同命連續使用會失敗' : M.v.taunt && E.SIM_SUP[k] ? '被挑釁' : M.v.dis?.k === k ? '被定身' : M.lock && M.lock !== k ? '講究鎖住別的招' : E.simVestNo(M, k) ? '突擊背心不能用變化招式'
     : M.v.enc ? '被再來一次' : '一定會失敗或條件不符（例如滿血不能回復、上場第一回合限定、對手已有異常）';
   const no = M.moves.filter(k => !can.has(k));
   return no.length ? '【這回合不能選】' + no.map(k => `${E.MOVES[k]?.[0] || k}（${why(k)}）`).join('、') : '';
