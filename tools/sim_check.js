@@ -75,7 +75,7 @@ function moves() {
 // ---------- 寶可夢、配招對照到 Showdown ----------
 // OP.GG 的 key → Showdown 的寶可夢（同 tools/update_mons.py 的 dex_id／weights）
 const DEX_REGION = { alolan: 'alola', galarian: 'galar', hisuian: 'hisui', paldean: 'paldea' };
-const DEX_FIX = { 'floette-eternal-flower': 'floetteeternal', 'mega-meowstic': 'meowsticmmega', 'maushold-family-of-four': 'mausholdfour', 'maushold-family-of-three': 'maushold' };
+const DEX_FIX = { 'floette-eternal-flower': 'floetteeternal', 'mega-meowstic': 'meowsticmmega', 'maushold-family-of-four': 'mausholdfour', 'maushold-family-of-three': 'maushold', 'greninja-battle-bond': 'greninjabond' };
 function dexId(key) {
   const mega = key.startsWith('mega-');
   let parts = (mega ? key.slice(5) : key).split('-').filter(p => p !== 'plumage').map(p => DEX_REGION[p] || p);

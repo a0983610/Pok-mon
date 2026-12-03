@@ -1,6 +1,6 @@
-# 寶可夢名單（屬性、種族值、超級進化原型與超級進化後的特性）從 OP.GG 寶可夢冠軍圖鑑頁擷取，再逐隻抓詳細頁，取招式資料
-# （中文名與效果、PP、命中率、先制、範圍、追加效果、連續攻擊次數、招式標記等）和每隻可學的招式與可能的特性（LEARN；沒人常用的招式／特性另存 LEARN_MOVES／LEARN_ABILS）；
-# 道具、特性的中文名與效果從 OP.GG 的道具／特性清單頁擷取（詳細頁只附那一頁用到的）。
+# 寶可夢名單（屬性、種族值、超級進化原型與超級進化後的特性）從 OP.GG 寶可夢冠軍圖鑑頁擷取，再逐隻抓詳細頁，取每隻可學的招式與可能的特性
+# （LEARN；沒人常用的招式／特性另存 LEARN_MOVES／LEARN_ABILS）；招式資料（中文名與效果、PP、命中率、先制、範圍、追加效果、連續攻擊次數、
+# 招式標記等）從 OP.GG 的招式清單頁擷取（2026-12 起詳細頁只附這隻可學的招式）；道具、特性的中文名與效果從 OP.GG 的道具／特性清單頁擷取（詳細頁只附那一頁用到的）。
 # 單打／雙打的使用率統計（常用招式、特性、道具，能力點數＋性格，隊友、剋星，排名）從 Pokémon Showdown 天梯的每月統計
 # （Smogon stats 的 chaos JSON）擷取：單打用 6 選 3 的 Battle Stadium Singles（gen9championsbss…），雙打用 VGC（gen9championsvgc…，bo3 不算），
 # 分數門檻 SD_CUTOFF，自動取兩種格式都有的最新一個月。Showdown 的超級進化（帶超級石的）有自己的統計，原型只算沒帶超級石的；
@@ -11,7 +11,7 @@
 # 寫完後列出這次新出現（舊的 mons-data.js 沒有）、網頁程式（js 資料夾）也還沒提到的招式與特性，提醒特殊效果要另外補程式。
 # 用法：python tools/update_mons.py [--stats] [index.html 路徑，預設為 repo 根目錄的 index.html；只用來決定寫到哪個資料夾，不會改 index.html]
 #   --stats：只重寫 base-stats.js（OP.GG 名單頁的種族值＋Showdown 的體重，幾秒），不抓詳細頁、不動 mons-data.js
-# 詳細頁約 260 頁要逐頁抓，Showdown 雙打統計檔約 18 MB，跑一次約 3～5 分鐘。
+# 詳細頁約 300 頁要逐頁抓，Showdown 雙打統計檔約 18 MB，跑一次約 5～10 分鐘。
 import datetime
 import json
 import os
@@ -100,12 +100,28 @@ alnum = lambda s: re.sub(r'[^a-z0-9]', '', s.lower())
 
 
 def detail(key):
-    # 一隻寶可夢詳細頁：全部招式的字典，以及這隻的資料（pokemon：可學招式 moves、禁用招式 bannedMoves、可能的特性 abilities 等；沒有的話是 {}）
+    # 一隻寶可夢詳細頁：這隻的資料（pokemon：可學招式 moves、禁用招式 bannedMoves、可能的特性 abilities 等；沒有的話是 {}）
     txt = fetch(URL + '/' + key, rsc=True)
-    i = txt.index('"moves":[{"id":1,"key":"pound"')
     j = txt.find('"pokemon":{"id":')
-    mon = grab(txt[j:], 'pokemon', '{') if j >= 0 else {}
-    return grab(txt[i:], 'moves', '['), mon
+    return grab(txt[j:], 'pokemon', '{') if j >= 0 else {}
+
+
+# OP.GG 招式清單頁 moveRows 每筆的欄位順序（2026-12 起詳細頁不再附全部招式的字典，改從清單頁抓；meta 也是陣列，沒有的是 null）
+MOVE_COLS = ('id', 'key', 'name', 'type', 'category', 'power', 'accuracy', 'pp', 'description', 'isAvailable', 'priority', 'target')
+MOVE_META = ('ailment', 'ailmentChance', 'critRate', 'drain', 'flinchChance', 'healing', 'maxHits', 'minHits', 'statChance')
+
+
+def move_dict():
+    # 全部招式的字典：id → 和舊詳細頁相同欄位的招式（meta、statChanges、moveTraits 轉回物件；清單頁沒有 effect，move_row 改用 description）
+    rows = grab(fetch(OPGG + 'moves', rsc=True), 'moveRows', '[')
+    out = {}
+    for r in rows:
+        m = dict(zip(MOVE_COLS, r))
+        m['meta'] = dict(zip(MOVE_META, r[12])) if r[12] is not None else None
+        m['statChanges'] = [{'stat': s, 'change': c} for s, c in r[13] or []]
+        m['moveTraits'] = r[14]
+        out[m['id']] = m
+    return out
 
 
 def catalog(path, key):
@@ -143,7 +159,7 @@ TYPE_FIX = {'snap-trap': 'steel'}
 
 def move_row(m):
     # 招式一筆：[中文名, 屬性, 分類, 威力, 效果, PP, 命中率, 先制等級, 目標範圍, 其他（move_extra）]
-    return [m['name'], TYPE_FIX.get(m['key'], m['type']), m['category'], m['power'], clean(m['effect'] or m['description']),
+    return [m['name'], TYPE_FIX.get(m['key'], m['type']), m['category'], m['power'], clean(m.get('effect') or m['description']),
             m.get('pp'), m.get('accuracy'), m.get('priority') or 0, m.get('target'), move_extra(m)]
 
 
@@ -151,7 +167,7 @@ def move_row(m):
 # 母的寫 f（indeedee-female→indeedeef）、公的就是原型、羽色不寫 plumage（squawkabilly-blue-plumage→squawkabillyblue）；寫法對不起來的直接對照（DEX_FIX）
 DEX_REGION = {'alolan': 'alola', 'galarian': 'galar', 'hisuian': 'hisui', 'paldean': 'paldea'}
 DEX_FIX = {'floette-eternal-flower': 'floetteeternal', 'mega-meowstic': 'meowsticmmega',
-           'maushold-family-of-four': 'mausholdfour', 'maushold-family-of-three': 'maushold'}
+           'maushold-family-of-four': 'mausholdfour', 'maushold-family-of-three': 'maushold', 'greninja-battle-bond': 'greninjabond'}
 
 
 def dex_id(key):
@@ -418,16 +434,19 @@ def main(path, only_stats=False):
         print(SIM_MATRIX_TIP)
         return
 
-    # 招式字典與可學招式：逐頁抓非超級進化的寶可夢（超級進化沿用原型的可學招式）
+    # 招式字典（招式清單頁）與可學招式：逐頁抓非超級進化的寶可夢（超級進化沿用原型的可學招式）
+    moves = move_dict()
     targets = [r[0] for r in rows if not r[5]]
-    moves, learn, fail = {}, {}, []
+    learn, fail = {}, []
     for n, key in enumerate(targets, 1):
         try:
-            mv, mon = detail(key)
+            mon = detail(key)
         except (ValueError, OSError) as e:
             fail.append((key, str(e)[:60]))
             continue
-        moves = moves or {m['id']: m for m in mv}
+        if not mon.get('moves'):
+            fail.append((key, '沒有可學招式'))
+            continue
         learn[key] = mon
         if n % 25 == 0 or n == len(targets):
             print('詳細頁 %d/%d' % (n, len(targets)), flush=True)
