@@ -908,7 +908,9 @@ function simBust(st, s, T, said) {
   simHurt(st, s, T, T.max / 8, `的${abilZh('disguise')}被揭穿了`);
 }
 // 文柚果：HP 一半以下時回復 1/4（Showdown sitrusberry；特性熟成 ×2）；回復封鎖中不能吃（onTryEatItem 看 TryHeal），樹果留著
+// M.noEat＝先不吃（危險迴避要先看扣血後的 HP，見 simMove 的 selfHurt）
 function simSitrus(st, s, M) {
+  if (M.noEat) return;
   if (M.hp > 0 && M.item === 'sitrus-berry' && M.hp <= M.max / 2 && !M.v.hblock && simCanEat(st, s)) { simLoseItem(M); simSitrusHeal(st, s, M, '吃了文柚果'); simAte(st, s, M, 'sitrus-berry'); }
 }
 // 拿到樹果後馬上看要不要吃（Showdown onUpdate）：文柚果 HP 一半以下、木子果有異常
@@ -2274,10 +2276,19 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
   const contact = (FLAG.contact.has(k) || ssa) && M.b.ab !== 'long-reach';
   // 隨機光：30% 威力 ×2（照亂數抽，期望值模式不算；見 simVarBp）
   if (k === 'fickle-beam' && (M.v.fickle = !!rnd && rnd() < 0.3)) simLog(st, `${me}的${mz}威力加倍`);
+  // dealt＝打出的傷害（-1＝沒打中）；out＝對手用了逃脫按鍵、危險迴避發動，出招結束時換下場（見最後）；
+  // mExit＝自己的危險迴避要發動：自己扣血（撞牆、凸凸頭盔／粗糙皮膚、反作用力、生命寶珠、鐵蹄光線）讓 HP 從一半以上跌到一半以下
+  // （Showdown 在 MoveFail、DamagingHit、applyRecoilDamage、AfterMoveSecondarySelf 之後各跑一次 EmergencyExit，看那次扣血前的 HP；
+  // 文柚果要到之後的 Update 才吃，所以危險迴避的寶可夢在 f() 扣血時先不吃（M.noEat），看完再吃；其他寶可夢照舊扣完就吃）
+  let dealt = -1, out = false, mExit = false;
+  const selfHurt = f => {
+    const h0 = M.hp, ee = M.b.ab === 'emergency-exit';
+    if (ee) M.noEat = true;
+    f();
+    if (ee) { delete M.noEat; if (M.hp > 0 && M.hp <= M.max / 2 && h0 > M.max / 2) mExit = true; simSitrus(st, s, M); }
+  };
   // 沒打中（打不到、被守住、沒有效果、沒命中）：記成出招失敗，SIM_CRASH 的招式扣撞擊傷害
-  const crash = () => { M.v.mt.ok = false; if (SIM_CRASH.has(k)) simHurt(st, s, M, M.max / 2, '沒打中，摔傷自己'); };
-  // dealt＝打出的傷害（-1＝沒打中）；out＝對手用了逃脫按鍵、危險迴避發動，出招結束時換下場（見最後）
-  let dealt = -1, out = false;
+  const crash = () => { M.v.mt.ok = false; if (SIM_CRASH.has(k)) selfHurt(() => simHurt(st, s, M, M.max / 2, '沒打中，摔傷自己')); };
   // 超級龍頭地鼠的特性（piercing-drill，Showdown onHitProtect）：接觸招式穿透守住類，傷害變 ¼（getDamage 最後 modify 0.25），守住照樣留著
   // 無形拳同樣穿透（冠軍版 mods/champions：onHitProtect 同 piercing-drill，scripts.ts getDamage 的 bypassProtect ×0.25）
   // 對手那邊的廣域防守、快速防守（simGuard）同守住：佯攻、潛靈奇襲穿透（沒有 protect 標記），上面兩個特性的接觸招式穿透（¼）
@@ -2350,7 +2361,7 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
       if (SIM_LOSE_TYPE[k]) { simSetTypes(M, simTypes(M, true).filter(t => t !== SIM_LOSE_TYPE[k])); simLog(st, `${me}的${TYPES[IDX[SIM_LOSE_TYPE[k]]].zh}屬性消失了`); }
       for (let h = 0; h < n; h++) {
         // 上一下的接觸懲罰；自己被刺倒就不再打（Showdown hitStepMoveHitLoop：每一下打完 !pokemon.hp 就 break）
-        if (pend) { simContactHurt(st, s, M, T, pend); pend = 0; if (M.hp <= 0) break; }
+        if (pend) { const w0 = pend; selfHurt(() => simContactHurt(st, s, M, T, w0)); pend = 0; if (M.hp <= 0) break; }
         if (h && pm < 1) { if (!rnd) w *= pm; else if (rnd() >= pm) break; }
         const ch = pc > 0 && rnd() < pc, src = ch ? (rCrit ||= simCalc(ctx, st, M, T, k, true, !oWill)) : cur;
         if (ch) anyCrit = true;
@@ -2482,7 +2493,7 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
       if (T.status === 'frz' && T.hp > 0 && !subbed && (SIM_THAW.has(k) || (r.type || MOVES[k][1]) === 'fire')) { T.status = ''; simLog(st, `${tn}的冰融化了`); }
       if (!subbed) {
         // 打完後的被打中效果（最後一下的接觸懲罰 pend、詛咒之軀等，見 simOnHit；前面幾下的接觸懲罰、辣椒噴發、碎裂鎧甲等每下的已經在上面發動）
-        simOnHit(st, s, M, T, k, nt, rnd, contact, pend);
+        selfHurt(() => simOnHit(st, s, M, T, k, nt, rnd, contact, pend));
         // 拍落（Showdown knockoff onAfterHit，在凸凸頭盔等 DamagingHit 之後）：自己還站著就打掉對手的道具（超級石、黏著拿不掉；魔法空間時照樣打掉）
         const ti = simRealItem(T);
         if (k === 'knock-off' && ti && !MON[T.key].base && T.b.ab !== 'sticky-hold' && M.hp > 0) { simLog(st, `${me}打掉了${tn}的${ITEMS[ti]?.[0] || ti}`); simTake(T); }
@@ -2513,9 +2524,9 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
         simSitrus(st, 1 - s, T);
       }
       if (!sf && M.item === 'shell-bell' && dealt > 0) simHeal(st, s, M, dealt / 8, '貝殼之鈴');
-      if (rc && dealt > 0 && M.b.ab !== 'rock-head') simHurt(st, s, M, Math.max(1, Math.round(dealt * rc[0] / rc[1])), '受到反作用力');
+      if (rc && dealt > 0 && M.b.ab !== 'rock-head') selfHurt(() => simHurt(st, s, M, Math.max(1, Math.round(dealt * rc[0] / rc[1])), '受到反作用力'));
       // 生命寶珠：攻擊打中就扣最大 HP 的 1/10（Showdown lifeorb onAfterMoveSecondarySelf 不看傷害，打在畫皮上沒有傷害也扣；強行打有追加效果的招式不扣，見 sf）
-      if (!sf && M.item === 'life-orb' && dealt >= 0) simHurt(st, s, M, M.max / 10, '生命寶珠');
+      if (!sf && M.item === 'life-orb' && dealt >= 0) selfHurt(() => simHurt(st, s, M, M.max / 10, '生命寶珠'));
       // 魔術師（Showdown magician onAfterMoveSecondarySelf；強行不發動）：自己沒有道具時，打中後偷走對手的道具（超級石、黏著偷不到，寶石用掉的那下不偷）；
       // 在生命寶珠之後（這招出手時身上沒有道具，偷到的生命寶珠這下不扣）
       if (!sf && !subbed && M.b.ab === 'magician' && !simRealItem(M) && !gem && M.hp > 0 && simRealItem(T) && !MON[T.key].base && T.b.ab !== 'sticky-hold') {
@@ -2557,7 +2568,7 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
   delete M.v.fickle; delete M.v.fling;
   // 鐵蹄光線：打出傷害（含打在替身上）或沒打中（onMoveFail）都扣一半；打在畫皮上傷害 0 不扣（Showdown applyRecoilDamage 看 totalDamage）
   // （Showdown 是 this.damage，算這回合受過傷害：v.hurt）
-  if (k === 'steel-beam' && M.hp > 0 && dealt !== 0 && simHurt(st, s, M, Math.round(M.max / 2), '自己受到傷害', false)) M.v.hurt = st.turn;
+  if (k === 'steel-beam' && M.hp > 0 && dealt !== 0) selfHurt(() => { if (simHurt(st, s, M, Math.round(M.max / 2), '自己受到傷害', false)) M.v.hurt = st.turn; });
   if (M.hp <= 0 && SIM_BOOM.has(k)) { M.hp = 0; simLog(st, `${me}倒下`); }
   // 危險迴避（Showdown emergencyexit：這招讓 HP 從一半以上跌到一半以下；已經要用逃脫按鍵換下場的不再發動）：出招結束時自己換下場
   if (!out && T.b.ab === 'emergency-exit' && st.sd[1 - s].act === it && T.hp > 0 && T.hp <= T.max / 2 && tHp0 > T.max / 2 && simBench(st, 1 - s).length && !simOver(st)) {
@@ -2571,7 +2582,11 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
   // 雙方各自決定換誰（都看換之前的場面），照換下場那隻的速度先後換上，都換上來才照速度發動出場效果（同 simReplace）。
   // 只有自己換（急速折返類）且對手這回合還沒出招：換上來的會先吃對手一招（pick 的 hit）
   out = out && T.hp > 0 && st.sd[1 - s].act === it && !simOver(st);
-  const piv = SIM_PIVOT.has(k) && dealt >= 0 && M.hp > 0 && st.sd[s].act === ia && !simOver(st) && simBench(st, s).length > 0;
+  const piv0 = SIM_PIVOT.has(k) && dealt >= 0 && M.hp > 0 && st.sd[s].act === ia && !simOver(st) && simBench(st, s).length > 0;
+  // 自己的危險迴避（mExit）：和急速折返一樣出招結束換下場；已經要急速折返的不再發動（Showdown emergencyexit 看 switchFlag）
+  const mOut = !piv0 && mExit && M.hp > 0 && st.sd[s].act === ia && !simOver(st) && simBench(st, s).length > 0;
+  if (mOut) simLog(st, `${me}的${abilZh('emergency-exit')}發動`);
+  const piv = piv0 || mOut;
   if (out && piv) {
     const to = [0, 1].map(x => pick(st, x)), ord = simOrder(st);
     ord.forEach(x => simSwitch(st, x, to[x], rnd, true));
