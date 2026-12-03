@@ -31,7 +31,7 @@ vm.runInContext(['base-stats.js', 'mons-data.js', 'js/engine/core.js', 'js/engin
   .map(f => fs.readFileSync(path.join(R, f), 'utf8')).join('\n;\n') + `
 ;globalThis.E = { MONS, MON, MOVES, ITEMS, ABILS, ABIL_ZH, SIM_FIRST, SIM_SUP, SIM_PRI, SIM_TWICE, simMon, simStart, simTurn, simOver, simWinner, simAct, simCtx, simGreedyPick,
   simCanUse, statOf, natOf, stoneOf, isStone, useOf, defaultSet, SIM_HEALMV, simSound, simBench, simNeed, simReplace, simOpts, simImpr, simLastResortNo, SIM_GRAV,
-  SIM_CHOICE, simVestNo };`, ctxG);
+  SIM_CHOICE, simVestNo, LEARN };`, ctxG);
 const E = ctxG.E;
 const alnum = s => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -429,9 +429,13 @@ async function team() {
   }
   console.log(`\n${cases.length} 組、各 ${N} 場：有差異 ${bad} 組（${((Date.now() - t0) / 1000).toFixed(0)} 秒）`);
 }
-// 寫法「寶可夢+fm:d+ab:特性+it:道具」→ sdSet：配招照預設（fm:d＝雙打的預設），想出的招 mv 不在前 4 招就換掉第 4 招，再換特性、道具（it: 後面空白＝不帶）
+// 寫法「寶可夢+fm:d+ab:特性+it:道具」→ sdSet：配招照預設（fm:d＝雙打的預設），想出的招 mv 不在前 4 招就換掉第 4 招，再換特性、道具（it: 後面空白＝不帶）。
+// 沒有使用率統計的（還沒有預設配招，如冠軍版新開放的寶可夢）：只帶 mv 一招、特性是可能的第一個（超級進化是固定的）、不帶道具，
+// 點數 HP 32＋攻擊或特攻 32（照 mv 的分類）＋速度 2、性格不加減；特性、道具一樣可以用 +ab:／+it: 換
 function specSet(spec, mv) {
-  const [key, ...opt] = spec.split('+'), o = Object.fromEntries(opt.map(x => [x.slice(0, 2), x.slice(3)])), ds = E.defaultSet(key, o.fm === 'd' ? 'd' : 's');
+  const [key, ...opt] = spec.split('+'), o = Object.fromEntries(opt.map(x => [x.slice(0, 2), x.slice(3)])), m = E.MON[key];
+  const ds = E.defaultSet(key, o.fm === 'd' ? 'd' : 's') || (m && { moves: [mv], item: '', ab: m.megaAbils?.[0] || (E.LEARN[m.base || key] || '').split('|')[1]?.split(' ')[0] || '',
+    sp: E.MOVES[mv]?.[2] === 'special' ? [32, 0, 0, 32, 0, 2] : [32, 32, 0, 0, 0, 2], nat: [0, 0] });
   const our = ds && { ...ds, moves: ds.moves.includes(mv) ? ds.moves : [...ds.moves.filter(Boolean).slice(0, 3), mv], ...('ab' in o && { ab: o.ab }), ...('it' in o && { item: o.it }) };
   const x = sdSet(key, our);
   if (x.err) { console.error(`${spec}：${x.err}`); process.exit(1); }

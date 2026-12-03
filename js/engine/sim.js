@@ -177,8 +177,27 @@ function simSetAb(st, s, M, ab, why) {
   M.b = { ...M.b, ab };
   simLog(st, `${simName(st, s, M)}${why}`);
 }
-// 換到的特性的出場效果（Showdown skillSwap、setAbility 會觸發新特性的 onStart）：威嚇、開天氣場地
-function simAbStart(st, s, M) { simIntimidate(st, s, M); simEntryField(st, s, M); }
+// 換到的特性的出場效果（Showdown skillSwap、setAbility 會觸發新特性的 onStart）：威嚇、開天氣場地、下載等（simAbOn）
+function simAbStart(st, s, M) { simIntimidate(st, s, M); simEntryField(st, s, M); simAbOn(st, s, M); }
+// 出場（或換到這個特性）時自己的效果（Showdown 各特性 onStart，冠軍版 mod 沒改）：
+// 下載＝比對手場上那隻含能力變化、不含道具特性修正的防禦與特防（getStat(…, false, true)），防禦不比特防低就特攻 +1、不然攻擊 +1（對手不在場上不發動）；
+// 特級（超級米立龍，冠軍版 1.3.0 新特性，Showdown specialorder）＝特攻 +1；
+// 慢啟動＝之後 5 次回合結束（上場那回合不算，見 simEnd）前攻擊、速度 ×½（v.slow 倒數，damageCalc a.slow、speedOf s.slow）
+function simAbOn(st, s, M) {
+  if (M.hp <= 0) return;
+  const ab = M.b.ab, T = simAct(st, 1 - s);
+  if (ab === 'download' && T.hp > 0) {
+    const def = stageStat(simStored(T, 2), T.st.def), spd = stageStat(simStored(T, 4), T.st.spd);
+    simLog(st, `${simName(st, s, M)}的${abilZh(ab)}`);
+    simBoost(st, s, M, def >= spd ? { spa: 1 } : { atk: 1 });
+  } else if (ab === 'special-order') {
+    simLog(st, `${simName(st, s, M)}的${abilZh(ab)}`);
+    simBoost(st, s, M, { spa: 1 });
+  } else if (ab === 'slow-start') {
+    M.v.slow = 5;
+    simLog(st, `${simName(st, s, M)}的${abilZh(ab)}：攻擊、速度減半`);
+  }
+}
 // 真正的特性（胃液讓特性失效時 b.ab 是空的，原本的在 v.gastro.ab；扮演、找夥伴、單純光束看的是這個，Showdown pokemon.ability）
 const simRealAb = M => M.v.gastro ? M.v.gastro.ab : M.b.ab;
 // 改特性的招式 k（M 用、T 是對手）會不會失敗（Showdown 各招 onTryHit 與 setAbility）：不能被換掉的特性（SIM_NOSUPP，cantsuppress）換不掉也給不了；
@@ -707,6 +726,8 @@ function simCalc(ctx, st, A, D, k, crit, last = false) {
   const spa = A.st.spa - (CHARGE_SPA.has(k) ? 1 : 0), full = D.hp >= D.max;
   // 硬撐灼傷時攻擊不減半（Showdown getDamage：move.id !== 'facade'）
   const burn = (A.status === 'brn' && k !== 'facade') || (A.b.ab === 'guts' && !!A.status), walls = Object.keys(dSide.scr);
+  // 中毒激升看中毒、慢啟動看還剩幾回合（damageCalc o.psn、a.slow）
+  const psn = A.status === 'psn' || A.status === 'tox', slow = A.b.ab === 'slow-start' && A.v.slow > 0;
   const pinch = !!PINCH_AB[A.b.ab] && A.hp <= A.max / 3, fallen = A.v.fallen || 0;
   const ak = simFk(A), dk = simFk(D), aTy = simTypes(A), dTy = simTypes(D), pt = !!A.v.pt, ff = !!A.v.ff, gl = !!D.v.glaive || simHideHit(D, k), dg = simDisguised(D, A), hg = !!A.v.hangry;
   // 神奇鱗片看 D 有沒有異常；監視看 D 是不是這回合才換上來（D.in）；節拍器（道具）看 A 連用了幾次（v.metro，見 simMove）
@@ -721,16 +742,16 @@ function simCalc(ctx, st, A, D, k, crit, last = false) {
   const agr = simGrounded(st, A), dgr = simGrounded(st, D), el = A.v.elec === st.turn && k !== SIM_STRUGGLE, ni = !simRealItem(D), ar = A.v.raw, dr = D.v.raw;
   const rk = x => x ? `${x[1]}.${x[2]}.${x[3]}.${x[4]}` : '';
   // 鍵用樣板字串直接接（比陣列 join 快），一定是布林值的欄位寫成 0／1（鍵越短查表越快：查表佔 simCalc 一半以上的時間）；只在 ctx.memo 裡比對
-  const key = `${A.id}|${ak}|${A.b.ab}|${aTy.join('.')}|${+pt}${+ff}${+hg}${+so}|${mt}|${rv}|${A.item}|${A.st.atk}|${spa}|${A.st.def}|${+burn}|${D.id}|${dk}|${D.b.ab}|${dTy.join('.')}|`
+  const key = `${A.id}|${ak}|${A.b.ab}|${aTy.join('.')}|${+pt}${+ff}${+hg}${+so}${+psn}${+slow}|${mt}|${rv}|${A.item}|${A.st.atk}|${spa}|${A.st.def}|${+burn}|${D.id}|${dk}|${D.b.ab}|${dTy.join('.')}|`
     + `${+gl}${+dg}${+dst}${+mi}${+!!D.v.mrise}${+dgr}${+agr}${+el}${+ni}${+full}${+pinch}|${D.item}|${D.st.def}|${D.st.spd}|${D.st.atk}|${walls.join('.')}|${k}|${crit}|${bp}|${bps?.join('.')}|${fallen}|${last}|${wx}|${ter}|${rk(ar)}|${rk(dr)}`;
   let r = ctx.memo.get(key);
   if (!r) {
     const a = A.b, d = D.b;
     r = damageCalc({ key: ak, types: aTy, ptUsed: pt, flashFire: ff, hangry: hg, stakeout: so, metro: mt, rival: rv, inv: a.atkInv, sp: a.sp, nat: a.nat, st: { atk: A.st.atk, spa, def: A.st.def }, item: A.item, ab: a.ab, pinch, fallen,
-      grounded: agr, raw: ar },
+      grounded: agr, raw: ar, slow },
       { key: dk, types: dTy, glaive: gl, disguise: dg, status: dst, mini: mi, float: !!D.v.mrise, grounded: dgr, hp: d.hp, inv: d.defInv, sp: d.sp, nat: d.nat, st: { def: D.st.def, spd: D.st.spd, atk: D.st.atk }, item: D.item, noItem: ni, ab: d.ab,
         cur: full ? undefined : D.hp, atkInv: d.atkInv, raw: dr },
-      k, { fmt: ctx.fmt, weather: wx, crit, terrain: ter, hh: false, walls, burn, bp, bps, last, noKo: true, type: el ? 'electric' : undefined });
+      k, { fmt: ctx.fmt, weather: wx, crit, terrain: ter, hh: false, walls, burn, psn, bp, bps, last, noKo: true, type: el ? 'electric' : undefined });
     r = r.skip || !r.eff ? { eff: 0 } : { eff: r.eff, type: r.type, cat: r.cat, crit: r.crit, rolls: r.rolls, endured: r.endured, berry: r.berry };
     ctx.memo.set(key, r);
   }
@@ -845,9 +866,9 @@ const simExp = (ctx, st, A, D, k) => simExpHit(ctx, st, A, D, k) * simAcc(st, A,
 // 順風：這一方的 side.tw 還有回合數就 ×2
 const simTw = (st, M) => st.sd[+M.id[0]].tw > 0;
 const simSpe = (st, M) => speedOf({ key: simFk(M), inv: M.b.speInv, sp: M.b.sp, nat: M.b.nat, raw: M.v.spe, st: M.st.spe, item: M.item, ab: M.b.ab, tw: simTw(st, M),
-  par: M.status === 'par', status: !!M.status, unburden: !!M.v.unb }, { weather: simWx(st), terrain: simTer(st) }).v;
+  par: M.status === 'par', status: !!M.status, unburden: !!M.v.unb, slow: M.v.slow > 0 }, { weather: simWx(st), terrain: simTer(st) }).v;
 function simSpeed(ctx, st, M) {
-  const key = [M.id, simFk(M), M.b.ab, M.item, M.st.spe, M.v.spe, M.status, !!M.v.unb, simTw(st, M), simWx(st), simTer(st)].join('|');
+  const key = [M.id, simFk(M), M.b.ab, M.item, M.st.spe, M.v.spe, M.status, !!M.v.unb, M.v.slow > 0, simTw(st, M), simWx(st), simTer(st)].join('|');
   if (!ctx.spd.has(key)) ctx.spd.set(key, simSpe(st, M));
   return ctx.spd.get(key);
 }
@@ -1061,7 +1082,7 @@ function simSwitch(st, s, i, rnd, late = false, pass = null) {
 function simEntry(st, ss) {
   simOrder(st).filter(s => ss.includes(s)).forEach(s => {
     const M = simAct(st, s);
-    simTrace(st, s, M); simIntimidate(st, s, M); simEntryField(st, s, M); simImposter(st, s, M);
+    simTrace(st, s, M); simIntimidate(st, s, M); simEntryField(st, s, M); simAbOn(st, s, M); simImposter(st, s, M);
     // 除障（Showdown screencleaner onStart）：雙方的反射壁、光牆、極光幕都清掉
     if (M.hp > 0 && M.b.ab === 'screen-cleaner' && st.sd.some(x => Object.keys(x.scr).length)) { st.sd.forEach(x => { x.scr = {}; }); simLog(st, `${simName(st, s)}的${abilZh('screen-cleaner')}：雙方的牆都消失了`); }
     // 甘露之蜜（Showdown supersweetsyrup onStart，一場只發動一次）：對手閃避 −1（有替身的不受）
@@ -1103,7 +1124,7 @@ const simBaseKey = M => M.tf?.key || M.key;
 // 特性變身者：出場時變身成對手場上那隻（Showdown abilities.ts imposter）。照 Showdown 實際打出來的紀錄：對手的威嚇先發動、變身再抄能力變化
 // （被降的會被蓋掉），變完身抄到的出場特性（威嚇、開天氣場地）會發動
 function simImposter(st, s, M) {
-  if (M.hp > 0 && M.b.ab === 'imposter' && !M.tf && simTransform(st, s, M, simAct(st, 1 - s))) { simIntimidate(st, s, M); simEntryField(st, s, M); }
+  if (M.hp > 0 && M.b.ab === 'imposter' && !M.tf && simTransform(st, s, M, simAct(st, 1 - s))) { simIntimidate(st, s, M); simEntryField(st, s, M); simAbOn(st, s, M); }
 }
 // 複製（Showdown trace）：出場時抄對手場上那隻的特性（SIM_NOTRACE 的抄不到），換下場換回來（simSwitch 的 b0）；
 // 抄到的出場特性（威嚇、開天氣場地）照樣發動，所以要在 simIntimidate、simEntryField 之前呼叫
@@ -1893,6 +1914,13 @@ function simKO(st, s, M, T, dealt) {
   M.kos++;
   if (T.b.ab === 'innards-out' && dealt > 0) simHurt(st, s, M, dealt, `受到${simName(st, 1 - s, T)}的${abilZh('innards-out')}傷害`);
   if (M.b.ab === 'moxie' && M.hp > 0) simBoost(st, s, M, { atk: 1 });
+  // 牽絆變身（Showdown battlebond onSourceAfterFaint，第 9 世代版）：牽絆甲賀忍蛙用招式打倒對手、對手還有寶可夢時攻擊、特攻、速度 +1；
+  // 一場只發動一次（bondTriggered 記在寶可夢身上，換下場也記得）、變身來的不算
+  if (M.b.ab === 'battle-bond' && simFk(M) === 'greninja-battle-bond' && M.hp > 0 && !M.tf && !M.bond && simBench(st, 1 - s).length) {
+    M.bond = true;
+    simLog(st, `${simName(st, s, M)}的${abilZh('battle-bond')}發動`);
+    simBoost(st, s, M, { atk: 1, spa: 1, spe: 1 });
+  }
 }
 // 逆鱗類（SIM_RAGE）出完招：沒鎖住的打中了才鎖（共 n 次）；鎖住中的這是第 u 次，u 到 n 就解除、自己混亂，
 // 還沒到 n 但沒打中（landed false：被守住、沒命中、沒有效果、沒有目標）就提早解除、不混亂（Showdown lockedmove 實測）
@@ -2471,6 +2499,12 @@ function simMoveIn(ctx, st, s, k, oa, oWill, rnd, pick, called) {
         }
         // 怒火沖天（Showdown berserk onAfterMoveSecondary；冠軍版強行照樣發動）：這招讓 HP 從一半以上跌到一半以下時特攻 +1
         if (T.b.ab === 'berserk' && T.hp > 0 && T.hp <= T.max / 2 && T.hp + td > T.max / 2) simBoost(st, 1 - s, T, { spa: 1 });
+        // 變色（Showdown colorchange onAfterMoveSecondary；冠軍版強行照樣發動）：被攻擊招式打中還站著、自己沒有這招的屬性時，變成只有這招的屬性
+        const cty = r.type || MOVES[k][1];
+        if (T.b.ab === 'color-change' && T.hp > 0 && st.sd[1 - s].act === it && cty && !simTypes(T).includes(cty)) {
+          simSetTypes(T, [cty]);
+          simLog(st, `${tn}的${abilZh('color-change')}：變成${TYPES[IDX[cty]].zh}屬性`);
+        }
         // 綁住類（SIM_BIND）：還沒被綁住的才綁
         if (SIM_BIND.has(k) && T.hp > 0 && !T.v.bind) {
           T.v.bind = { s, i: st.sd[s].act, dur: rnd && rnd() < 0.5 ? 6 : 5, div: M.item === 'binding-band' ? 6 : 8, k };
@@ -2718,6 +2752,8 @@ function simEnd(ctx, st, rnd) {
   });
   // 加速（Showdown speedboost onResidual，在回合結束的最後）：這回合開始時已經在場上的（不是這回合才換上來的）速度 +1
   each((M, s) => { if (M.b.ab === 'speed-boost' && M.in < st.turn) simBoost(st, s, M, { spe: 1 }); });
+  // 慢啟動倒數（Showdown slowstart onResidualOrder 28、subOrder 2，同加速：這回合才上場的不扣）：扣到 0 就恢復
+  each((M, s) => { if (M.b.ab === 'slow-start' && M.v.slow > 0 && M.in < st.turn && !--M.v.slow) simLog(st, `${simName(st, s)}的${abilZh('slow-start')}結束了`); });
   // 心情不定（Showdown moody onResidual，同加速在最後）：沒到頂的能力隨機一項 +2，另一項沒到底的 −1（不含命中閃避）；機率性的，期望值模式不算
   each((M, s) => {
     if (M.b.ab !== 'moody' || !rnd) return;

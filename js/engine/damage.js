@@ -96,7 +96,8 @@ const ABIL_ZH = { aerilate: '飛行皮膚', dragonize: '龍皮膚', eelevate: '�
   'aura-guard': '波導防護', 'parental-bond': '親子愛', 'fairy-aura': '妖精氣場', 'spicy-spray': '辣椒噴發', 'innards-out': '飛出的內在物',
   // 單純：對戰模擬的單純光束換上的（中文名取自 OP.GG 單純光束的說明）
   simple: '單純' };
-const abilZh = k => ABILS[k]?.[0] || ABIL_ZH[k] || '';
+// 沒人常用的特性（還沒有使用率的新寶可夢，如牽絆變身、下載）在 LEARN_ABILS
+const abilZh = k => ABILS[k]?.[0] || LEARN_ABILS[k]?.[0] || ABIL_ZH[k] || '';
 // 寶可夢 key 在 fmt 實際用的特性：超級進化用固定特性；其他用選的 cur，沒選或不在這隻的常用特性裡就用使用率最高的；沒有統計回傳 ''
 function defAbOf(key, fmt, cur = '') {
   const m = MON[key];
@@ -117,7 +118,7 @@ const ATK_ABILS = new Set(['aerilate', 'pixilate', 'refrigerate', 'dragonize', '
   'mold-breaker', 'skill-link', 'parental-bond', 'huge-power', 'pure-power', 'hustle', 'water-bubble', 'fire-mane', 'solar-power', 'technician',
   'mega-launcher', 'strong-jaw', 'steely-spirit', 'sharpness', 'fairy-aura', 'sheer-force', 'sand-force', 'tough-claws', 'punk-rock', 'reckless',
   'iron-fist', 'sniper', 'mega-sol', 'unaware', 'long-reach', ...WEATHER_OFF, 'drought', 'drizzle', 'sand-stream', 'snow-warning',
-  'guts', 'infiltrator', 'levitate', 'electric-surge', 'grassy-surge', 'misty-surge', 'psychic-surge', 'heavy-metal', 'light-metal']);
+  'guts', 'infiltrator', 'levitate', 'electric-surge', 'grassy-surge', 'misty-surge', 'psychic-surge', 'heavy-metal', 'light-metal', 'transistor', 'dragons-maw']);
 const DEF_ABILS = new Set([...Object.keys(ABIL_IMMUNE), 'bulletproof', 'soundproof', 'queenly-majesty', 'armor-tail', 'thick-fat', 'heatproof',
   'water-bubble', 'purifying-salt', 'fur-coat', 'multiscale', 'filter', 'solid-rock', 'fluffy', 'aura-guard', 'punk-rock', 'shell-armor',
   'battle-armor', 'sturdy', 'unaware', 'ripen', 'fairy-aura', ...WEATHER_OFF, 'drought', 'drizzle', 'sand-stream', 'snow-warning', 'intimidate',
@@ -200,6 +201,8 @@ function speedOf(s, f) {
   else if (s.ab === 'quick-feet' && s.status) { mods.push(6144); notes.push(`${abilZh(s.ab)} ×1.5`); }
   if (DMG_ITEMS[s.item]?.spe) { mods.push(DMG_ITEMS[s.item].spe); notes.push(`${ITEMS[s.item][0]} ×1.5`); }
   if (s.unburden && s.ab === 'unburden' && !s.item) { mods.push(8192); notes.push(`${abilZh(s.ab)} ×2`); }
+  // 慢啟動上場後 5 回合內速度 ×½（Showdown slowstart onModifySpe；s.slow 只有對戰模擬給）
+  if (s.slow && s.ab === 'slow-start') { mods.push(2048); notes.push(`${abilZh(s.ab)} ×½`); }
   if (s.item === 'iron-ball') { mods.push(2048); notes.push(`${ITEMS[s.item]?.[0] || '黑色鐵球'} ×½`); }
   v = pokeRound(v * chainMods(mods, 410, 131172) / 4096);
   if (s.par && s.ab !== 'quick-feet') { v = Math.floor(v * 50 / 100); notes.push('麻痺 ×½'); }
@@ -221,7 +224,8 @@ function speedPair(x, y, f) {
 // （發動過就只有現在的屬性算本系；沒發動過的這招出手前會變成招式的屬性，照樣算本系）、a.flashFire＝攻擊方的引火吸收過火屬性招式（火屬性招式攻擊／特攻 ×1.5）、
 // d.glaive＝防守方用了巨劍突擊、還沒再出招（受到的傷害 ×2，Showdown glaiverush onSourceModifyDamage）；
 // 雙打時 a.field／d.field＝攻擊方／防守方場上還站著幾隻（沒給當 2）：範圍招式實際只打到 1 隻時不減傷（Showdown battle-actions.ts：targets.length > 1 才 spreadHit）；
-// o：{ fmt 's'／'d', weather, crit, terrain, hh 幫助, walls 防守方的牆, burn 攻擊方灼傷, bp 威力（對戰模擬給隨場上狀況變的，見 simVarBp；沒給照資料）,
+// a.slow＝攻擊方的慢啟動還在（上場後 5 回合內，對戰模擬給）；
+// o：{ fmt 's'／'d', weather, crit, terrain, hh 幫助, walls 防守方的牆, burn 攻擊方灼傷, psn 攻擊方中毒或劇毒（中毒激升）, bp 威力（對戰模擬給隨場上狀況變的，見 simVarBp；沒給照資料）,
 //   bps 每一下的威力（對戰模擬的圍攻，見 simBeatUp：打 bps.length 下）, last 攻擊方比防守方晚出招（特性分析；沒給當先出招）}
 // （必定急所的招式不管 crit 都算急所）。不算的招式回傳 { skip 原因 }；
 // 沒有效果的回傳 eff 0（沒有 hp 以後的欄位；immuneBy＝讓招式無效的防守方特性，blockedBy＝其他原因的說明，如精神場地擋先制）；
@@ -325,6 +329,11 @@ function damageCalc(a, d, mk, o) {
   if ((aab === 'solar-power' && wthr === 'sun' && cat === 'special') || (aab === 'guts' && o.burn && cat === 'physical')
     || (aab === 'fire-mane' && type === 'fire')) atMods.push(use(aab) && 6144);
   else if ((aab === 'water-bubble' && type === 'water') || (['huge-power', 'pure-power'].includes(aab) && cat === 'physical')) atMods.push(use(aab) && 8192);
+  // 電晶體電屬性 ×1.3、龍顎龍屬性 ×1.5（Showdown transistor／dragonsmaw onModifyAtk／onModifySpA，冠軍版 mod 沒改）
+  else if (aab === 'transistor' && type === 'electric') atMods.push(use(aab) && 5325);
+  else if (aab === 'dragons-maw' && type === 'dragon') atMods.push(use(aab) && 6144);
+  // 慢啟動（Showdown slowstart onModifyAtk）：上場後 5 回合內攻擊 ×½（對戰模擬照回合數給 a.slow；傷害計算、對戰中、對位不知道上場幾回合，不算）
+  if (a.slow && aab === 'slow-start' && ai === 1) atMods.push(use(aab) && 2048);
   if ((dab === 'thick-fat' && (type === 'fire' || type === 'ice')) || (dab === 'water-bubble' && type === 'fire') || (dab === 'purifying-salt' && type === 'ghost')
     || (dab === 'heatproof' && type === 'fire')) atMods.push(use(dab) && 2048);
   if (a.pinch && PINCH_AB[aab] === type) atMods.push(use(aab) && 6144);
@@ -376,6 +385,8 @@ function damageCalc(a, d, mk, o) {
     if (aab === 'supreme-overlord' && a.fallen > 0) m.push(use(aab) && [4096, 4506, 4915, 5325, 5734, 6144][Math.min(5, a.fallen)]);
     if (ate) m.push(4915);
     if ((aab === 'reckless' && FLAG.recoil.has(mk)) || (aab === 'iron-fist' && FLAG.punch.has(mk))) m.push(use(aab) && 4915);
+    // 中毒激升：中毒或劇毒時物理招式威力 ×2（冠軍版 1.3.0：Showdown mods/champions toxicboost，原本 ×1.5；o.psn＝攻擊方中毒，對戰中、對戰模擬給）
+    if (aab === 'toxic-boost' && o.psn && cat === 'physical') m.push(use(aab) && 8192);
     if (dab === 'dry-skin' && type === 'fire') m.push(use(dab) && 5120);
     if (ait.bp && (ait.type ? ait.type === type : ait.cat === cat)) m.push(ait.bp);
     return m;
@@ -531,7 +542,7 @@ function duel(x, y, f) {
     noItem: b.noItem, field: b.field, atkInv: b.atkInv, maxHp: b.maxHp, disguise: !b.bust && !b.tfFrom, status: !!b.status });
   const spe = b => ({ key: b.key, inv: b.speInv, sp: b.sp, nat: b.nat, st: st(b, 'spe'), item: b.item, ab: b.ab, tw: !!b.tw, par: b.status === 'par', status: !!b.status });
   // a 打 d 這個方向：d 那一方的牆、a 灼傷（毅力有異常狀態就照灼傷的算法：攻擊 ×1.5、不減半，同對戰模擬）
-  const dir = (a, d) => ({ ...o, walls: d.walls || [], burn: a.status === 'brn' || (a.ab === 'guts' && !!a.status) });
+  const dir = (a, d) => ({ ...o, walls: d.walls || [], burn: a.status === 'brn' || (a.ab === 'guts' && !!a.status), psn: a.status === 'psn' || a.status === 'tox' });
   // 分析看誰晚出招（damageCalc 的 o.last）：照 speedPair 的先後（含戲法空間），同速兩邊都算晚出招（同 Smogon 速度不比對方快就算），先制招式不看
   const sp = speedPair(spe(x), spe(y), { weather: o.weather, terrain: o.terrain, tr: !!f.tr });
   return { xy: dmgRows(atk(x), def(y), { ...dir(x, y), last: sp.first !== 0 }), yx: dmgRows(atk(y), def(x), { ...dir(y, x), last: sp.first !== 1 }), ...sp };
