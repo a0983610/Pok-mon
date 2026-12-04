@@ -144,7 +144,7 @@ function loadState(q) {
   calc.dAb = abKey(bd);
   calc.weather = WEATHERS.includes(kv.cw) ? kv.cw : '';
   calc.crit = kv.cc === '1';
-  calc.extra = CALC_MOVES.includes(kv.cx) ? kv.cx : '';
+  calc.extra = calcExtras(calc.atk).includes(kv.cx) ? kv.cx : '';
   calc.terrain = TERRAINS.includes(kv.ct) ? kv.ct : '';
   calc.hh = kv.ch === '1';
   calc.walls = WALLS.filter(w => (kv.cl || '').split('.').includes(w));

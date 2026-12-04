@@ -77,11 +77,10 @@ function dexUseHTML(m) {
     + '<p class="muted small">只收使用率 5% 以上的特性、道具、招式；配點是能力點數＋性格的組合（前 3 種）。'
     + '剋星照 Smogon 的分數排（比例減 4 倍誤差，碰面次數少、說不準的排後面），所以 % 不一定由大到小。</p>';
 }
-// 學得到的招式（LEARN，超級進化沿用原型的）：攻擊招式（屬性順序、威力高的在前，括號是分類和威力）與變化招式，各收在一個摺疊裡。
-// OP.GG 的可學招式有缺（例如閃焰王牌的火焰球），家族任一型態在 Showdown 天梯（單打或雙打）用過的招式也一起列，上面的招式點了才找得到那一行
+// 學得到的招式（learnKeys：LEARN，超級進化沿用原型的，加上家族在 Showdown 天梯用過的，上面的招式點了才找得到那一行）：
+// 攻擊招式（屬性順序、威力高的在前，括號是分類和威力）與變化招式，各收在一個摺疊裡
 function dexLearnHTML(m) {
-  const fam = MON[family(m)], used = [fam, ...megasOf(fam)].flatMap(x => ['s', 'd'].flatMap(f => (USAGE[x.key]?.[f]?.moves || []).map(([k]) => k)));
-  const keys = [...new Set([...((LEARN[fam.key] || '').split('|')[0] || '').split(' '), ...used])].filter(k => dexMove(k));
+  const keys = learnKeys(m.key);
   if (!keys.length) return '';
   const atk = keys.filter(k => dexMove(k)[2] !== 'status').sort((x, y) => IDS.indexOf(dexMove(x)[1]) - IDS.indexOf(dexMove(y)[1]) || (dexMove(y)[3] || 0) - (dexMove(x)[3] || 0));
   const sup = keys.filter(k => dexMove(k)[2] === 'status').sort((x, y) => dexMove(x)[0].localeCompare(dexMove(y)[0], 'zh-Hant'));

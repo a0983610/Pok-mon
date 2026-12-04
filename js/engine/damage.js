@@ -16,18 +16,33 @@ const stageStat = (s, st) => st >= 0 ? Math.floor(s * (2 + st) / 2) : Math.floor
 const SPREAD = new Set(['air-cutter', 'blizzard', 'boomburst', 'brutal-swing', 'bulldoze', 'burning-jealousy', 'clanging-scales', 'dazzling-gleam',
   'discharge', 'earthquake', 'electroweb', 'eruption', 'explosion', 'heat-wave', 'hyper-voice', 'icy-wind', 'lava-plume', 'make-it-rain',
   'matcha-gotcha', 'misty-explosion', 'mortal-spin', 'muddy-water', 'overdrive', 'parabolic-charge', 'rock-slide', 'self-destruct', 'sludge-wave',
-  'snarl', 'sparkling-aria', 'struggle-bug', 'surf', 'water-spout', 'breaking-swipe', 'petal-blizzard']);
+  'snarl', 'sparkling-aria', 'struggle-bug', 'surf', 'water-spout', 'breaking-swipe', 'petal-blizzard',
+  // 只在 LEARN_MOVES 的（傷害計算分頁才算到）
+  'dragon-energy']);
 // 連續攻擊：[打幾下, 說明]（Smogon moves.ts 的 multihit）；2～5 下的照 Smogon 預設以 3 下計，三旋擊威力每下 20、40、60
 const VAR_HITS = '2～5 下，以 3 下計';
 const HITS = { 'dragon-darts': [2], 'dual-wingbeat': [2], 'twin-beam': [2], 'triple-axel': [3, '威力 20→40→60'], 'population-bomb': [10, '最多 10 下，以全中計'],
-  'bullet-seed': [3, VAR_HITS], 'icicle-spear': [3, VAR_HITS], 'pin-missile': [3, VAR_HITS], 'rock-blast': [3, VAR_HITS], 'scale-shot': [3, VAR_HITS], 'water-shuriken': [3, VAR_HITS] };
+  'bullet-seed': [3, VAR_HITS], 'icicle-spear': [3, VAR_HITS], 'pin-missile': [3, VAR_HITS], 'rock-blast': [3, VAR_HITS], 'scale-shot': [3, VAR_HITS], 'water-shuriken': [3, VAR_HITS],
+  // 只在 LEARN_MOVES 的（傷害計算分頁才算到）
+  'double-hit': [2], 'bone-rush': [3, VAR_HITS], 'tail-slap': [3, VAR_HITS] };
 // 特殊招式但打對手防禦的（Smogon 的 overrideDefensiveStat）；撲擊用自己的防禦當攻擊
 const HIT_DEF = new Set(['psyshock', 'psystrike', 'secret-sword']);
 // 不算的攻擊招式與原因；威力是 null 的（看 HP、速度，或固定傷害、一擊必殺）也不算（欺詐改成算了：用防守方的攻擊；看體重的見 WEIGHT_BP）
 const NO_CALC = {};
 // 看體重的招式（威力是 null，damageCalc 照體重算）：d＝看防守方的體重（打草結、踢倒），r＝看攻擊方 ÷ 防守方（重磅衝撞、高溫重壓）
 const WEIGHT_BP = { 'grass-knot': 'd', 'low-kick': 'd', 'heavy-slam': 'r', 'heat-crash': 'r' };
-const canCalc = k => MOVES[k][2] !== 'status' && (MOVES[k][3] != null || !!WEIGHT_BP[k]) && !NO_CALC[k];
+// 威力看場上狀況、資料是 null 但這裡算得了的（damageCalc 照 Showdown basePowerCallback 算）：捏碎／硬壓看防守方剩下的 HP（最高 120／100）、
+// 電球看雙方速度（a.spe／d.spe，沒給就不算）
+const VAR_BP = { 'crush-grip': 120, 'hard-press': 100, 'electro-ball': 1 };
+// 招式資料：常用的在 MOVES，只有可學的在 LEARN_MOVES（格式相同）。傷害計算分頁會算到只在 LEARN_MOVES 的招式（學得到的、加算招式）
+const MV = k => MOVES[k] || LEARN_MOVES[k];
+const canCalc = k => MV(k)[2] !== 'status' && (MV(k)[3] != null || !!WEIGHT_BP[k] || !!VAR_BP[k]) && !NO_CALC[k];
+// 寶可夢 key 學得到的招式（LEARN，超級進化沿用原型的）；OP.GG 的可學招式有缺（例如閃焰王牌的火焰球），家族任一型態在 Showdown 天梯
+// （單打或雙打）用過的招式也算；只留有資料的（圖鑑的學得到的招式、傷害計算的加算招式與沒有常用招式統計時共用）
+function learnKeys(key) {
+  const fam = MON[family(MON[key])], used = [fam, ...megasOf(fam)].flatMap(x => ['s', 'd'].flatMap(f => (USAGE[x.key]?.[f]?.moves || []).map(([k]) => k)));
+  return [...new Set([...((LEARN[fam.key] || '').split('|')[0] || '').split(' '), ...used])].filter(k => MV(k));
+}
 // 寶可夢 key 的體重 kg（WEIGHT_KG，資料取自 Showdown）加特性與道具：重金屬 ×2、輕金屬 ×½、輕石 ×½（以 0.1 kg 為單位無條件捨去、至少 0.1；
 // Smogon damage-calc util.ts 的 getWeight）；沒有資料回傳 0
 function weightOf(key, ab, item) {
@@ -65,17 +80,19 @@ const FLAG = Object.fromEntries(Object.entries({
     // 2026-11-19 換成 Showdown 使用率後新進常用招式表的（各標記同樣照 Showdown 冠軍版 flags 對過）
     + ' aqua-tail assurance axe-kick breaking-swipe facade lash-out low-sweep pounce skitter-smack steel-wing thief zing-zap'
     // 2026-12-03 換成 Showdown 11 月統計後新進常用招式表的（同樣照 Showdown flags）
-    + ' dive',
+    + ' dive'
+    // 2026-12-04 傷害計算補進只在 LEARN_MOVES 的攻擊招式（照 Showdown 1.3.0 dd7a835cd 的 flags；撕裂爪冠軍版 mod 多了切斬；下壓踢、蟲撲上面已有）
+    + ' bind bounce crush-claw crush-grip double-hit fire-lash fly focus-punch hard-press petal-dance pluck smart-strike tail-slap wrap',
   // 電光雙擊冠軍版是拳類（Serebii「Double Shock is now a Punching move」、Showdown mods/champions #12304「flagged in-game」）
   punch: 'bullet-punch double-shock drain-punch dynamic-punch fire-punch hammer-arm headlong-rush ice-hammer ice-punch jet-punch mach-punch '
-    + 'meteor-mash rage-fist shadow-punch thunder-punch',
+    + 'meteor-mash rage-fist shadow-punch thunder-punch focus-punch',
   bite: 'bite crunch fire-fang ice-fang jaw-lock poison-fang psychic-fangs thunder-fang',
   bullet: 'acid-spray aura-sphere beak-blast bullet-seed energy-ball focus-blast gyro-ball pollen-puff pyro-ball rock-blast rock-wrecker seed-bomb '
-    + 'shadow-ball sludge-bomb syrup-bomb weather-ball zap-cannon electro-ball',
-  sound: 'alluring-voice boomburst bug-buzz clanging-scales hyper-voice overdrive psychic-noise round snarl sparkling-aria torch-song eerie-spell snore',
+    + 'shadow-ball sludge-bomb syrup-bomb weather-ball zap-cannon electro-ball mist-ball',
+  sound: 'alluring-voice boomburst bug-buzz clanging-scales hyper-voice overdrive psychic-noise round snarl sparkling-aria torch-song eerie-spell snore uproar',
   pulse: 'aura-sphere dark-pulse dragon-pulse terrain-pulse water-pulse',
   slicing: 'aerial-ace air-cutter air-slash aqua-cutter bitter-blade ceaseless-edge cross-poison dire-claw dragon-claw kowtow-cleave leaf-blade '
-    + 'night-slash population-bomb psycho-cut razor-shell sacred-sword shadow-claw slash solar-blade stone-axe x-scissor',
+    + 'night-slash population-bomb psycho-cut razor-shell sacred-sword shadow-claw slash solar-blade stone-axe x-scissor crush-claw',
   recoil: 'brave-bird double-edge flare-blitz head-smash light-of-ruin volt-tackle wave-crash wild-charge wood-hammer high-jump-kick supercell-slam axe-kick',
   secondary: 'acid-spray air-slash alluring-voice ancient-power apple-acid aqua-step aura-wheel barb-barrage bite bitter-malice blaze-kick blizzard '
     + 'body-slam bug-buzz bulldoze burning-jealousy ceaseless-edge charge-beam cross-poison crunch dark-pulse dire-claw discharge dragon-rush '
@@ -86,7 +103,8 @@ const FLAG = Object.fromEntries(Object.entries({
     + 'rapid-spin razor-shell rock-slide rock-tomb salt-cure scald scorching-sands shadow-ball shell-side-arm sludge-bomb sludge-wave snarl '
     + 'sparkling-aria spirit-break spirit-shackle stone-axe struggle-bug syrup-bomb throat-chop thunder thunder-fang thunder-punch thunderbolt '
     + 'torch-song trailblaze triple-arrows trop-kick upper-hand volt-tackle water-pulse waterfall zap-cannon zen-headbutt'
-    + ' axe-kick breaking-swipe chilling-water eerie-spell inferno low-sweep mud-slap pounce skitter-smack steel-wing tri-attack zing-zap snore',
+    + ' axe-kick breaking-swipe chilling-water eerie-spell inferno low-sweep mud-slap pounce skitter-smack steel-wing tri-attack zing-zap snore'
+    + ' bounce crush-claw fire-lash luster-purge mist-ball sky-attack',
   priority: 'accelerock aqua-jet bullet-punch extreme-speed fake-out feint first-impression ice-shard jet-punch mach-punch quick-attack shadow-sneak '
     + 'sucker-punch upper-hand vacuum-wave water-shuriken',
 }).map(([f, s]) => [f, new Set(s.split(' '))]));
@@ -234,10 +252,11 @@ function speedPair(x, y, f) {
 // rolls／later 每一下的 16 個亂數傷害（rolls＝這次、later＝之後連用：樹果、多重鱗片、拍落第一下的加成沒了；對戰模擬抽亂數用）。
 // d.cur 比最大 HP 少時，氣勢披帶、結實、多重鱗片（都要 HP 全滿）沒有作用
 function damageCalc(a, d, mk, o) {
-  const [, mtype, cat0, bp0] = MOVES[mk];
+  const [, mtype, cat0, bp0] = MV(mk);
   let power0 = o.bp ?? o.bps?.[0] ?? bp0;
   if (NO_CALC[mk]) return { skip: NO_CALC[mk] };
-  if (power0 == null && !WEIGHT_BP[mk]) return { skip: '威力會變動或固定傷害' };
+  if (power0 == null && !WEIGHT_BP[mk] && !VAR_BP[mk]) return { skip: '威力會變動或固定傷害' };
+  if (power0 == null && mk === 'electro-ball' && !(a.spe && d.spe)) return { skip: '威力看雙方速度' };
   const A = MON[a.key], D = MON[d.key], aab = a.ab || '', notes = new Set(), aTy = a.types || A.types, dTy = d.types || D.types;
   // 臂貝武器：物理打得比較痛就變物理（含接觸）；比較的是含能力變化、不含道具特性修正的攻擊／特攻與防禦／特防（Showdown shellsidearm onModifyMove，
   // 一樣大時隨機，這裡當特殊）
@@ -247,6 +266,16 @@ function damageCalc(a, d, mk, o) {
   // 破格無視防守方的特性（Smogon 列的可無視特性涵蓋這裡用到的，只有妖精氣場、熟成不在其中）
   const dab = aab === 'mold-breaker' && !['fairy-aura', 'ripen'].includes(d.ab) ? '' : d.ab || '';
   if (d.ab && !dab && DEF_ABILS.has(d.ab)) notes.add(`${abilZh(aab)}無視${abilZh(d.ab)}`);
+  if (power0 == null && mk === 'electro-ball') {
+    // 電球：⌊攻擊方速度 ÷ 防守方速度⌋ 是 0／1／2／3／4 以上 → 威力 40／60／80／120／150（Showdown electroball basePowerCallback）
+    power0 = [40, 60, 80, 120, 150][Math.min(Math.floor(a.spe / d.spe), 4)];
+    notes.add(`速度 ${a.spe}／${d.spe}：威力 ${power0}`);
+  } else if (power0 == null && VAR_BP[mk]) {
+    // 捏碎／硬壓：最高威力 × 防守方剩下的 HP 比例（Showdown crushgrip／hardpress basePowerCallback 的取整，至少 1）；沒給 d.cur 當全滿
+    const mx = d.maxHp ?? statOf(D.bs[0], invAt(d, 0, d.hp)[0], 0), c = d.cur < mx ? Math.max(1, d.cur) : mx;
+    power0 = Math.floor(Math.floor((VAR_BP[mk] * (100 * Math.floor(c * 4096 / mx)) + 2047) / 4096) / 100) || 1;
+    notes.add(`${D.zh}${c < mx ? `剩 ${c}／${mx} HP` : ' HP 全滿'}：威力 ${power0}`);
+  }
   // 看體重的招式：威力照雙方體重（破格無視防守方的重金屬、輕金屬）；沒有體重資料不算
   if (power0 == null) {
     const wa = weightOf(a.key, aab, a.item), wd = weightOf(d.key, dab, d.item);
@@ -281,7 +310,7 @@ function damageCalc(a, d, mk, o) {
   let [hits, hitNote] = o.bps ? [o.bps.length] : HITS[mk] || [1], pb = false;
   if (aab === 'skill-link' && hitNote === VAR_HITS) [hits, hitNote] = [5, use(aab) && `${abilZh(aab)}固定 5 下`];
   // 廣域戰力在精神場地（攻擊方在地面上）變成打所有對手；實際打到的：對手場上的，地震這種打周圍全部的（all-other-pokemon）再加自己的隊友
-  const hitN = (d.field ?? 2) + (MOVES[mk][8] === 'all-other-pokemon' ? (a.field ?? 2) - 1 : 0);
+  const hitN = (d.field ?? 2) + (MV(mk)[8] === 'all-other-pokemon' ? (a.field ?? 2) - 1 : 0);
   const spread = o.fmt === 'd' && hitN > 1 && (SPREAD.has(mk) || (mk === 'expanding-force' && terr === 'psychic' && aGround));
   // 親子愛（Showdown parentalbond onPrepareHit：本來就是連續攻擊的不算，圍攻只打 1 下也是）
   if (aab === 'parental-bond' && hits === 1 && !spread && !o.bps) [hits, hitNote, pb] = [2, use(aab) && `${abilZh(aab)}：第 2 下傷害 ¼`, true];
@@ -492,17 +521,21 @@ function koText(ko) {
 }
 // 攻擊方 a 打防守方 d（damageCalc 的格式）：a 在 o.fmt 的常用攻擊招式（a.set 有登錄招式就用登錄的，見 useOf；再加 extra）逐招算，
 // o.top＝沒登錄招式時只算 Showdown 使用率前幾招（含變化招式一起排，同預填的配招 defaultSet；對位 duel 給 4，傷害計算分頁不給＝全部常用招式）；
-// ok 依最大傷害排序（同分再比之後連用的最大傷害：畫皮讓單發招式第一下都是 1/8）、why 是不算的招式依原因分組；kos 會被一擊打倒的招式、top 最痛的一招
+// ok 依最大傷害排序（同分再比之後連用的最大傷害：畫皮讓單發招式第一下都是 1/8）、why 是不算的招式依原因分組；kos 會被一擊打倒的招式、top 最痛的一招。
+// o.learn＝沒有常用招式（也沒登錄招式）時改算學得到的攻擊招式（learnKeys），每個屬性只留最痛的一招（加算的照留；傷害計算分頁給，
+// 2026-12-04 使用者：新寶可夢沒有常用招式、「我也不知道他會哪些招」）；這時回傳 learn: true
 function dmgRows(a, d, o, extra) {
-  const use = useOf(a.key, o.fmt, a.set)?.moves || [];
-  const pool = o.top && !a.set?.moves?.some(Boolean) ? byUse(use).slice(0, o.top) : use;
-  const list = pool.filter(([k]) => MOVES[k][2] !== 'status');
+  const use = useOf(a.key, o.fmt, a.set)?.moves || [], learn = !!o.learn && !use.length;
+  const pool = learn ? learnKeys(a.key).filter(canCalc).map(k => [k, 0]) : o.top && !a.set?.moves?.some(Boolean) ? byUse(use).slice(0, o.top) : use;
+  const list = pool.filter(([k]) => MV(k)[2] !== 'status');
   if (extra && !list.some(([k]) => k === extra)) list.push([extra, 0]);
   const rows = list.map(([k, p]) => ({ k, p, r: damageCalc(a, d, k, o) }));
-  const laterMax = x => (x.r.later || []).reduce((s, rs) => s + rs[15], 0);
-  const ok = rows.filter(x => !x.r.skip).sort((x, y) => (y.r.max || 0) - (x.r.max || 0) || laterMax(y) - laterMax(x)), why = {};
-  rows.filter(x => x.r.skip).forEach(x => (why[x.r.skip] ||= []).push(MOVES[x.k][0]));
-  return { use, ok, why, kos: ok.filter(x => x.r.ko?.[0] > 1e-9), top: ok.find(x => x.r.ko) };
+  const laterMax = x => (x.r.later || []).reduce((s, rs) => s + rs[15], 0), seen = new Set();
+  // learn 時同分（多半是沒有效果）再比威力，每個屬性留下的才是威力最高的
+  const ok = rows.filter(x => !x.r.skip).sort((x, y) => (y.r.max || 0) - (x.r.max || 0) || laterMax(y) - laterMax(x) || (learn ? (y.r.power || 0) - (x.r.power || 0) : 0))
+    .filter(x => { const keep = !learn || x.k === extra || !seen.has(x.r.type); seen.add(x.r.type); return keep; }), why = {};
+  rows.filter(x => x.r.skip).forEach(x => (why[x.r.skip] ||= []).push(MV(x.k)[0]));
+  return { use, learn, ok, why, kos: ok.filter(x => x.r.ko?.[0] > 1e-9), top: ok.find(x => x.r.ko) };
 }
 // 對位的一方（出招表、對戰中共用）：寶可夢 key、fmt；set＝我方登錄的配招（對手不傳）。
 // 能力點數與性格：登錄了就用登錄的，沒有就用 Showdown 最常見的（topSpread，同傷害計算的預設），沒有統計才照傷害計算的固定投資（CALC0：

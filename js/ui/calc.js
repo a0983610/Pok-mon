@@ -25,7 +25,8 @@ INVS.forEach(([k, id, , nat]) => $('#' + id).insertAdjacentHTML('afterend', `<sp
   + ` inputmode="numeric" data-inv="${k}" aria-label="能力點數（0～32）">${nat ? `<select class="sel" data-nat="${k}" aria-label="性格">`
   + '<option value="11">＋性格</option><option value="10">性格不加減</option><option value="9">−性格</option></select>' : ''}</span>`));
 const calc = structuredClone(CALC0);
-const CALC_MOVES = Object.keys(MOVES).filter(canCalc);
+// 加算招式的選項：寶可夢 key 學得到、算得了的攻擊招式（learnKeys；2026-12-04 使用者選「只列學得到的」，原本列所有寶可夢的常用招式）
+const calcExtras = key => MON[key] ? learnKeys(key).filter(canCalc) : [];
 // 能力變化：下拉選單兩旁加 −1／+1／歸0 按鈕（data-st 是 calc.st 的索引，data-d 是增減量，0＝歸零）
 ['cSt0', 'cSt1', 'cSt2', 'cSt3', 'cSt4', 'cSt5'].forEach((id, i) => {
   const btn = (d, text) => `<button class="mini" data-st="${i}" data-d="${d}">${text}</button>`;
@@ -33,11 +34,16 @@ const CALC_MOVES = Object.keys(MOVES).filter(canCalc);
   $('#' + id).insertAdjacentHTML('beforebegin', btn(-1, '−1'));
   $('#' + id).insertAdjacentHTML('afterend', btn(1, '+1') + btn(0, '歸0'));
 });
-$('#cExtra').innerHTML = '<option value="">（不加）</option>' + TYPES.map(t => {
-  // 看體重的招式（WEIGHT_BP）威力是 null，排在後面、寫「看體重」
-  const ks = CALC_MOVES.filter(k => MOVES[k][1] === t.id).sort((x, y) => (MOVES[y][3] ?? 0) - (MOVES[x][3] ?? 0));
-  return ks.length ? `<optgroup label="${t.zh}">${ks.map(k => `<option value="${k}">${MOVES[k][0]}（${CAT_ZH[MOVES[k][2]]} ${MOVES[k][3] ?? '看體重'}）</option>`).join('')}</optgroup>` : '';
-}).join('');
+// 加算招式選單（依屬性分組、威力高的在前）：看體重、看 HP 或速度的招式（WEIGHT_BP／VAR_BP）威力是 null，排在後面、寫「看體重」等
+const BP_ZH = { 'crush-grip': '看對手 HP', 'hard-press': '看對手 HP', 'electro-ball': '看速度' };
+function extraOptions(key) {
+  if (!MON[key]) return '<option value="">（先選攻擊方）</option>';
+  const ks0 = calcExtras(key);
+  return `<option value="">（不加；只列${MON[key].zh}學得到的攻擊招式）</option>` + TYPES.map(t => {
+    const ks = ks0.filter(k => MV(k)[1] === t.id).sort((x, y) => (MV(y)[3] ?? 0) - (MV(x)[3] ?? 0));
+    return ks.length ? `<optgroup label="${t.zh}">${ks.map(k => `<option value="${k}">${MV(k)[0]}（${CAT_ZH[MV(k)[2]]} ${MV(k)[3] ?? BP_ZH[k] ?? '看體重'}）</option>`).join('')}</optgroup>` : '';
+  }).join('');
+}
 const segHTML = (list, [sp, nat]) => list.map((x, i) => `<button data-v="${i}" aria-pressed="${x[0] === sp && x[1] === nat}">${x[2]}</button>`).join('');
 // 道具選單上的效果說明；排序：通用的在前，屬性道具和樹果依屬性順序
 function itemNote(v) {
@@ -112,7 +118,7 @@ function calcListHTML(side) {
 const hpPct = (v, hp) => Math.floor(v * 1000 / hp) / 10;
 const stgText = v => v > 0 ? '+' + v : '−' + -v;
 // 一句話總結 A 打 D：會被一擊打倒的招式，或最痛的一招（pre 放在句首；先制招式標出來，因為不看速度）
-const mvName = k => `<b>${MOVES[k][0]}</b>${FLAG.priority.has(k) ? '（先制）' : ''}`;
+const mvName = k => `<b>${MV(k)[0]}</b>${FLAG.priority.has(k) ? '（先制）' : ''}`;
 function dmgSumHTML(A, D, { ok, kos, top }, pre = '') {
   return kos.length ? `<div class="c-sum bad">${pre}${D.zh}會被一擊打倒：${kos.map(x => `${mvName(x.k)} ${koText(x.r.ko).text}`).join('、')}</div>`
     : top ? `<div class="c-sum good">${pre}${D.zh}不會被一擊打倒；最痛的是 ${mvName(top.k)} ${hpPct(top.r.min, top.r.hp)}～${hpPct(top.r.max, top.r.hp)}%，${koText(top.r.ko).text}</div>`
@@ -138,14 +144,15 @@ function calcHTML() {
   const { spd, first } = speedPair(...SIDES.map((s, i) => ({ key: XY[i].key, inv: XY[i].speInv, ...sps[i], st: calc.st[4 + i], item: [aItem, dItem][i],
     ab: XY[i].ab, tw: calc.tw.includes(s), par: calc.par.includes(s), status: calc.par.includes(s) || (!i && calc.burn) })), { weather: calc.weather, terrain: calc.terrain, tr: calc.tr });
   const hh = calc.hh && team.fmt === 'd';
-  // last：特性分析看誰晚出招（同 duel：照上面的先後，同速兩邊都算）
-  const o = { fmt: team.fmt, weather: calc.weather, crit: calc.crit, terrain: calc.terrain, hh, walls: calc.walls, burn: calc.burn };
-  const fw = dmgRows(a, d, { ...o, last: first !== 0 }, calc.extra), { use, ok, why } = fw;
+  // last：特性分析看誰晚出招（同 duel：照上面的先後，同速兩邊都算）；learn：沒有常用招式統計時改列學得到的（每個屬性最痛一招，見 dmgRows）；
+  // spe：電球看上面算的雙方速度
+  const o = { fmt: team.fmt, weather: calc.weather, crit: calc.crit, terrain: calc.terrain, hh, walls: calc.walls, burn: calc.burn, learn: true };
+  const fw = dmgRows({ ...a, spe: spd[0].v }, { ...d, spe: spd[1].v }, { ...o, last: first !== 0 }, calc.extra), { ok, why } = fw;
   // 反擊＝防守方打攻擊方，和按「⇄ 對調」看到的一樣：特性跟著寶可夢、投資檔位不動（攻擊投資套在防守方、HP／防禦投資套在攻擊方），
   // 道具照對調後的（swapItem：原本的道具換邊後還有作用就留著，不然用那一邊的預設），能力變化、加算招式、灼傷、幫助、牆不算；天氣、場地、急所照舊。
   // 套用登錄配招的一方道具照登錄的；能力點數與性格是登錄的或 Showdown 最常見的（calcSpread）時跟著寶可夢走（那隻自己的，反過來打也一樣）
-  const bk = dmgRows({ key: Y.key, inv: calc.ai, ...spD, st: { atk: 0, spa: 0 }, item: itemFor('a', sd, calc.def, swapItem('a', calc.def, calc.dItem)), ab: Y.ab, set: Y.set },
-    { key: X.key, hp: calc.hi, inv: calc.di, ...spA, st: { def: 0, spd: 0 }, item: itemFor('d', sa, calc.atk, swapItem('d', calc.atk, calc.aItem)), ab: X.ab, maxHp: X.maxHp },
+  const bk = dmgRows({ key: Y.key, inv: calc.ai, ...spD, st: { atk: 0, spa: 0 }, item: itemFor('a', sd, calc.def, swapItem('a', calc.def, calc.dItem)), ab: Y.ab, set: Y.set, spe: spd[1].v },
+    { key: X.key, hp: calc.hi, inv: calc.di, ...spA, st: { def: 0, spd: 0 }, item: itemFor('d', sa, calc.atk, swapItem('d', calc.atk, calc.aItem)), ab: X.ab, maxHp: X.maxHp, spe: spd[0].v },
     { ...o, hh: false, walls: [], burn: false, last: first !== 1 }, '');
   const spdText = (m, i) => `${m.zh} <b>${spd[i].v}</b><span class="meta">（${[sps[i].sp ? `${XY[i].tfFrom ? '對面的' : spName(SIDES[i])} 點數 ${sps[i].sp[5]}${NAT_ZH[natOf(sps[i].nat, 5)]}`
     : `投資 ${invName(SPE_INV, XY[i].speInv)}`, calc.st[4 + i] && `速度 ${stgText(calc.st[4 + i])}`, ...spd[i].notes].filter(Boolean).join('・')}）</span>`;
@@ -156,9 +163,9 @@ function calcHTML() {
   const aItemZh = sa?.item || calc.aItem, dItemZh = sd?.item || calc.dItem;
   const stg = (v, zh) => v ? `<span>${zh} ${stgText(v)}</span>` : '';
   const row = ({ k, p, r }) => {
-    const head = `<b>${MOVES[k][0]}</b>${chip(r.type)}${mtag(r.eff)}<span class="meta">${CAT_ZH[r.cat]} ${r.power}`
+    const head = `<b>${MV(k)[0]}</b>${chip(r.type)}${mtag(r.eff)}<span class="meta">${CAT_ZH[r.cat]} ${r.power}`
       + `${r.hits > 1 ? ` ×${r.hits} 下${r.hitNote ? `（${r.hitNote}）` : ''}` : ''}${r.stab > 4096 ? `・本系${r.stab > 6144 ? ' ×2' : ''}` : ''}`
-      + `${r.spread ? '・範圍 ×0.75' : ''}${ALWAYS_CRIT.has(k) ? '・必定急所' : ''}${FLAG.priority.has(k) ? '・先制' : ''}・${p ? (X.set?.moves.some(Boolean) ? '登錄' : `使用率 ${p}%`) : '加算'}</span>`;
+      + `${r.spread ? '・範圍 ×0.75' : ''}${ALWAYS_CRIT.has(k) ? '・必定急所' : ''}${FLAG.priority.has(k) ? '・先制' : ''}・${p ? (X.set?.moves.some(Boolean) ? '登錄' : `使用率 ${p}%`) : fw.learn && k !== calc.extra ? '學得到' : '加算'}</span>`;
     if (!r.eff) return `<div class="dmg"><div class="dmg-h">${head}<span class="ko">沒有效果${r.immuneBy ? `（${abilZh(r.immuneBy)}）` : r.blockedBy ? `（${r.blockedBy}）` : ''}</span></div></div>`;
     const lo = hpPct(r.min, r.hp), hi = hpPct(r.max, r.hp), kt = koText(r.ko);
     const extra = [...r.notes, r.berry && `${ITEMS[dItem][0]}減半第一下`, r.endured && `${ITEMS[r.endured]?.[0] || abilZh(r.endured)}撐住第一下`].filter(Boolean);
@@ -199,16 +206,17 @@ function calcHTML() {
     + `${first < 0 ? '同速，誰先動各 50%' : `<b>${first ? D.zh : A.zh}</b>先動${calc.tr ? '（戲法空間：速度慢的先動）' : ''}`}`
     + '（先制招式不看速度）</div>'
     + dmgSumHTML(A, D, fw)
-    + (dmgSumHTML(D, A, bk, `反擊（${D.zh}打回來）：`)
-      || `<div class="c-sum">反擊（${D.zh}打回來）：${bk.use.length ? '常用招式裡沒有能算傷害的攻擊招式。'
-        : `${D.zh}在${FMT_ZH[team.fmt]}沒有 Showdown 常用招式統計，按「⇄ 對調」後用「加算招式」選一招來算。`}</div>`)
-    + (use.length ? '' : `<p class="muted small b-intro">${A.zh}在${FMT_ZH[team.fmt]}沒有 Showdown 常用招式統計，用上面的「加算招式」選一招來算。</p>`)
+    + (dmgSumHTML(D, A, bk, `反擊（${D.zh}打回來${bk.learn ? '，沒有常用招式統計、照學得到的招式' : ''}）：`)
+      || `<div class="c-sum">反擊（${D.zh}打回來）：${bk.learn ? '學得到' : '常用'}招式裡沒有能算傷害的攻擊招式。</div>`)
+    + (fw.learn ? `<p class="muted small b-intro">${A.zh}在${FMT_ZH[team.fmt]}沒有 Showdown 常用招式統計，下面改列學得到的攻擊招式裡每個屬性最痛的一招（實際配招不一定有）；`
+      + '其他招式可以用上面的「加算招式」選。</p>' : '')
     + ok.map(row).join('')
     + Object.entries(why).map(([w, ns]) => `<div class="x-line"><span class="x-msg">不算（${w}）：</span>${ns.join('、')}</div>`).join('')
     + '<p class="note">※ 公式照 Smogon damage-calc 的寶可夢冠軍版：Lv50、個體值 31，算進能力值與投資、本系 ×1.5、屬性相剋、亂數 85～100%（16 段）、'
     + '雙打範圍招式 ×0.75、天氣、急所 ×1.5、能力變化、特性、道具。投資套在這招用到的那項能力：物理招看攻擊打防禦、特殊招看特攻打特防（精神衝擊打防禦、撲擊用自己的防禦）；'
     + '「滿投資」＝能力點數 32，「＋性格」再 ×1.1；也可以在檔位旁直接輸入能力點數（每項 0～32，六項合計最多 66）並選性格'
-    + '（＋性格 ×1.1、−性格 ×0.9；HP 沒有性格），超過 66 時結果上方會提示。上方能力值是投資後、能力變化前的數字。列出的招式是 Showdown 常用招式裡的攻擊招式，依傷害由高到低排。'
+    + '（＋性格 ×1.1、−性格 ×0.9；HP 沒有性格），超過 66 時結果上方會提示。上方能力值是投資後、能力變化前的數字。列出的招式是 Showdown 常用招式裡的攻擊招式，依傷害由高到低排；'
+    + '沒有常用招式統計的寶可夢改列學得到的攻擊招式裡每個屬性最痛的一招（標「學得到」）。「加算招式」只列攻擊方學得到的攻擊招式（超級進化沿用原型的招式表，同圖鑑）。'
     + '道具預設這隻 Showdown 最常帶的（帶在這一方沒作用、不影響傷害或速度的算不帶），可在選單改。'
     + '特性：超級進化用固定特性，其他預設用 Showdown 使用率最高的，可在選單改；要看場上狀況的不算（如猛火、引火的強化、正電／負電、分析、大將、鬥爭心、畫皮），'
     + '毅力在勾「灼傷」時算（攻擊 ×1.5、不減半）。開天氣、開場地的特性和威嚇不會自動套用，結果上方會提示。破格會無視防守方的特性。電光束出招前特攻 +1 已算進去。'
@@ -218,7 +226,8 @@ function calcHTML() {
     + '急所、穿透無視牆，劈瓦、精神之牙、怒牛會先打破牆。場地：在地面上（不是飛行屬性、沒有飄浮）的攻擊方用電氣／青草／精神場地對應屬性的招式威力 ×1.3；'
     + '打在地面上的防守方時，薄霧場地讓龍招式、青草場地讓地震／重踏威力 ×½，精神場地擋下先制招式；大地波動、電力上升、廣域戰力、薄霧炸裂照場地改變威力或屬性，'
     + '草之毛皮在青草場地防禦 ×1.5。拍落當作對手有帶道具：第一下威力 ×1.5，道具被拍掉後連用不再加倍（超級進化帶的超級石拍不掉、不加倍；黏著每下都加倍）。'
-    + '其他威力有條件會變的招式（如雜技、憤怒之拳）以基本威力計，噴火／噴水以 HP 全滿計。'
+    + '其他威力有條件會變的招式（如雜技、憤怒之拳）以基本威力計，噴火／噴水／巨龍威能以 HP 全滿計；捏碎／硬壓以防守方 HP 全滿計，電球照上面的雙方速度算；'
+    + '固定傷害、要先蓄力的招式（如地球上投、噴出）不算。'
     + '幾擊＝連續用同一招幾次打倒，不含回復、吃剩的東西、文柚果；抗性樹果、多重鱗片只算第一下，氣勢披帶、結實只在 HP 全滿時撐住一下。'
     + '速度也照 Smogon 冠軍版：速度投資（能力點數與性格，投資檔位預設 32＋性格，即最速）→ 能力變化 → 順風 ×2、葉綠素／悠游自如／撥沙／撥雪在對應天氣與衝浪之尾在電氣場地 ×2、'
     + '飛毛腿在麻痺或灼傷時 ×1.5、講究圍巾 ×1.5 → 麻痺 ×½（飛毛腿不減）；同速時誰先動各 50%。先制招式（標「先制」）不看速度；'
@@ -270,6 +279,7 @@ function renderCalc() {
     if (nat) nat.value = calc[k][1];
   });
   calc.st.forEach((v, i) => { $('#cSt' + i).value = v; });
+  $('#cExtra').innerHTML = extraOptions(calc.atk);
   $('#cExtra').value = calc.extra;
   $('#cW').innerHTML = [['', '無天氣'], ...WEATHERS.map(w => [w, FIELD_ZH[w]])].map(([w, zh]) => `<button data-w="${w}" aria-pressed="${calc.weather === w}">${zh}</button>`).join('');
   $('#cT').innerHTML = [['', '無場地'], ...TERRAINS.map(t => [t, FIELD_ZH[t]])].map(([t, zh]) => `<button data-t="${t}" aria-pressed="${calc.terrain === t}">${zh}</button>`).join('');
