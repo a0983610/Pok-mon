@@ -68,12 +68,18 @@ header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 header svg { flex: none; }
 h1 { font-size: 22px; margin: 0; line-height: 1.3; }
 .sub { color: var(--muted); font-size: 13px; }
-.tabs { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 12px; margin-bottom: 16px; width: fit-content; max-width: 100%; }
+.tabs { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 12px; margin-bottom: 8px; width: fit-content; max-width: 100%; }
 .tabs button {
   border: 0; background: transparent; padding: 8px 16px; border-radius: 9px; cursor: pointer;
   font-weight: 600; color: var(--muted); white-space: nowrap;
 }
 .tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
+.subtabs button {
+  border: 0; border-bottom: 3px solid transparent; background: transparent; padding: 6px 14px; cursor: pointer;
+  font-weight: 600; color: var(--muted); white-space: nowrap;
+}
+.subtabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; box-shadow: var(--shadow); }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
@@ -438,6 +444,7 @@ footer a { color: inherit; }
   .card { padding: 14px; }
   .tabs { width: 100%; overflow-x: auto; }
   .tabs button { flex: 1; padding: 8px 2px; font-size: 13px; }
+  .subtabs button { flex: 1; padding: 6px 2px; font-size: 13px; }
   .slots { grid-template-columns: repeat(3, 1fr); }
   .rg { grid-template-columns: 1fr; gap: 6px; }
   .c-vs { grid-template-columns: 1fr; }
@@ -461,15 +468,21 @@ footer a { color: inherit; }
     </div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="table" aria-selected="true">克制表</button>
-    <button role="tab" data-tab="dex" aria-selected="false">圖鑑</button>
-    <button role="tab" data-tab="calc" aria-selected="false">傷害計算</button>
-    <button role="tab" data-tab="build" aria-selected="false">配招分析</button>
-    <button role="tab" data-tab="team" aria-selected="false">隊伍分析</button>
-    <button role="tab" data-tab="bring" aria-selected="false">出戰選角</button>
-    <button role="tab" data-tab="battle" aria-selected="false">對戰中</button>
-    <button role="tab" data-tab="sim" aria-selected="false">模擬對戰</button>
+  <!-- 分頁分兩層：上排選類別、下排選該類別的分頁（分頁屬於哪個類別看 data-group） -->
+  <nav class="tabs" id="tabGroups" role="tablist" aria-label="類別">
+    <button role="tab" data-group="ref" aria-selected="true">查資料</button>
+    <button role="tab" data-group="team" aria-selected="false">組隊</button>
+    <button role="tab" data-group="fight" aria-selected="false">對戰</button>
+  </nav>
+  <nav class="subtabs" id="subTabs" role="tablist" aria-label="分頁">
+    <button role="tab" data-group="ref" data-tab="dex" aria-selected="false">圖鑑</button>
+    <button role="tab" data-group="ref" data-tab="table" aria-selected="true">克制表</button>
+    <button role="tab" data-group="ref" data-tab="calc" aria-selected="false">傷害計算</button>
+    <button role="tab" data-group="team" data-tab="team" aria-selected="false" hidden>隊伍分析</button>
+    <button role="tab" data-group="team" data-tab="build" aria-selected="false" hidden>配招分析</button>
+    <button role="tab" data-group="fight" data-tab="bring" aria-selected="false" hidden>出戰選角</button>
+    <button role="tab" data-group="fight" data-tab="battle" aria-selected="false" hidden>對戰中</button>
+    <button role="tab" data-group="fight" data-tab="sim" aria-selected="false" hidden>模擬對戰</button>
   </nav>
 
   <!-- 克制表 -->

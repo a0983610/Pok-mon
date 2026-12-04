@@ -29,9 +29,15 @@ document.addEventListener('toggle', e => { const k = e.target.dataset?.nfold; if
 // ---------- 分頁 ----------
 const TABS = ['table', 'build', 'team', 'bring', 'battle', 'calc', 'sim', 'dex'];
 let curTab = 'table';
+// 分頁分兩層（2026-12-04 使用者：「查資料跟組隊建議＆模擬對戰混在一起很雜亂」）：上排選類別（查資料／組隊／對戰），
+// 下排只列該類別的分頁；點類別回到該類別上次看的分頁（groupLast，不存網址），沒看過就第一頁
+const groupLast = {};
 function showTab(name) {
   curTab = name;
-  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  const g = $(`#subTabs button[data-tab="${name}"]`).dataset.group;
+  groupLast[g] = name;
+  document.querySelectorAll('#tabGroups button').forEach(b => b.setAttribute('aria-selected', b.dataset.group === g));
+  document.querySelectorAll('#subTabs button').forEach(b => { b.hidden = b.dataset.group !== g; b.setAttribute('aria-selected', b.dataset.tab === name); });
   TABS.forEach(n => { $('#p-' + n).hidden = n !== name; });
   // 出戰選角沿用隊伍分析的隊伍、對戰中與傷害計算的快選列出隊伍與對手、模擬對戰要看有沒有隊伍與對手，切過來時重畫；
   // 隊伍分析在別的分頁時不畫（renderTeam 記下 teamDirty），切過來才畫
@@ -43,7 +49,11 @@ function showTab(name) {
   if (name === 'dex') renderDex();
   saveState();
 }
-$('.tabs').addEventListener('click', e => {
+$('#tabGroups').addEventListener('click', e => {
+  const b = e.target.closest('button[data-group]');
+  if (b) showTab(groupLast[b.dataset.group] || $(`#subTabs button[data-group="${b.dataset.group}"]`).dataset.tab);
+});
+$('#subTabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]');
   if (b) showTab(b.dataset.tab);
 });
