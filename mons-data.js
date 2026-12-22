@@ -1,6 +1,6 @@
-// 寶可夢名單與常用招式：2026-12-09 擷取。名單、招式資料、可學招式取自 OP.GG 寶可夢冠軍圖鑑（含超級進化），道具與特性取自 OP.GG 的清單頁；
+// 寶可夢名單與常用招式：2026-12-22 擷取。名單、招式資料、可學招式取自 OP.GG 寶可夢冠軍圖鑑（含超級進化），道具與特性取自 OP.GG 的清單頁；
 // 使用率取自 Pokémon Showdown 天梯 2026-11 的統計（Smogon stats）。這個檔由 tools/update_mons.py 產生，勿手改
-const MONS_DATE = '2026-12-09';
+const MONS_DATE = '2026-12-22';
 // 使用率統計的來源：month 月份、cutoff 分數門檻、s 單打／d 雙打：[Showdown 格式, 場數]
 const USAGE_SRC = {"month":"2026-11","cutoff":1500,"s":["gen9championsbssregmc",53645],"d":["gen9championsvgc2026regmc",1063949]};
 // [key, 中文名, 屬性（. 分隔）, 單打排名, 雙打排名（Showdown 家族使用率加總，同家族的型態同一個排名；0＝沒有統計）,
