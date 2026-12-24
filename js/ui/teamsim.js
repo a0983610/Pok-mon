@@ -2,7 +2,7 @@
 // 組隊流程（使用者定的）：先挑 2 隻左右的核心 → 照聯防推薦候選 → 用模擬決定補誰 → 放進去，再推薦下一格，一格一格補到 6 隻。
 // 隊伍還有空格（沒選屬性的格子）＝第一個空格補誰（TREC_N 個候選）；6 格都選了＝每隻挑了寶可夢的換成誰（每格 TSIM_ALT 個候選）。
 // 單打分兩段：①候選（tRecCands，畫面一打開就列）：只看聯防（同「聯防搭檔」卡片只算屬性），放進去後隊上沒人扛的弱點最少的；
-// ②按「用模擬排序」：原本的隊伍和每個候選放進去的隊伍拿去打熱門隊伍（3 對 3），照勝率排。雙打還沒有模擬：照原本的規則（recommendMon）排，6 格都選了不推薦。
+// ②按「用模擬排序」：原本的隊伍和每個候選放進去的隊伍拿去打熱門隊伍（3 對 3），照勝率排。雙打不模擬：列比賽裡大家常用的組合（teamcore.js）。
 // 3 對 3 的打法：對手＝simMetaTeams（單打排名前 SIM_META_N 名各當核心＋Showdown 隊友名單前 5 隻）。每隊照「出戰選角」的方法：我方帶 simMyPlan 的第 1 名組合與先發，
 // 對手照 simOppScenarios（對手看我方 6 隻、用同一套方法選）的前 TSIM_SC 種帶法，各打 TSIM_K 場；雙方用模擬分頁的「快速」（每步把各種出法試算一回合）。
 // 每場的亂數種子照「對手隊伍、帶法排第幾、第幾場」（simHash；背景計算每場開打前 ctx.flip 也歸零）：不同隊伍的同一場用同一組亂數，差值比較準。
@@ -214,7 +214,7 @@ $('#tSim').addEventListener('click', e => {
 // 把推薦的寶可夢放進第 slot 格（配招用預設，見 pickTeamMon）；換掉的那隻配招改過（和預設不同）時先確認
 function tRecPut(slot, key) {
   const k = team.mons[slot];
-  if (k && JSON.stringify(team.sets[slot]) !== JSON.stringify(defaultSet(k, team.fmt))
+  if (k && !isPreset(k, team.sets[slot], team.fmt)
     && !confirm(`換掉第 ${slot + 1} 隻的${MON[k].zh}會丟掉改過的配招，確定嗎？`)) return;
   team.cur = slot;
   pickTeamMon(key);
@@ -250,7 +250,7 @@ const tRecInfo = (c, slot) => { const m = MON[c.key], r = roleOf(c.key, 's', def
     + `<span class="meta">${rankText(m)}</span>`; };
 function tSimHTML() {
   tSimStale();
-  if (team.fmt !== 's') return tRecDoublesHTML();
+  if (team.fmt !== 's') return tcHTML();
   const head = '<div class="res-head">推薦<span class="muted small">（單打：補誰、換誰）</span></div>';
   if (!team.slots.some(s => s.length)) return head + '<p class="empty">先在上面挑 2 隻左右想當核心的寶可夢，這裡會照聯防推薦下一隻的候選，'
     + '再用模擬決定補誰最好；放進去後接著推薦下一格，一格一格補到 6 隻。6 隻都選了會推薦換掉誰、換成誰。</p>';
@@ -342,14 +342,12 @@ const tRecNote = () => tFoldHTML('tsimnote', '怎麼挑候選、怎麼排（點�
   + '「隊員貢獻」也只算原本的隊伍（挑了 3 隻以上才打）：帶出場／先發幾隊照選角（每隊對手我方照一種帶法），平均打倒、倒下照帶出場的場次；'
   + '6 格都選了時，換人照「每場平均打倒」（全部場次算，沒帶出場的算 0）少的格子先試，再比帶出場的隊數，每格都會試，只是先出結果。'
   + '輔助手打倒的本來就少，貢獻低不一定代表換掉最好，換誰還是看模擬排序的結果。模擬的規則（算到哪些效果）見「模擬對戰」分頁的說明；結果只存在這個頁面，重新整理或改隊伍就沒了。</p>');
-// 雙打：還沒有模擬，照原本的規則（recommendMon，含能對付幾隻沒解的熱門威脅）排前 5 名；6 格都選了不推薦
-function tRecDoublesHTML() {
+// 雙打、隊上的寶可夢在比賽裡太少人用時（tcHTML）：照規則（recommendMon，含能對付幾隻沒解的熱門威脅）排前 5 名；why＝為什麼改照規則
+function tRecDoublesHTML(why) {
   const head = '<div class="res-head">推薦<span class="muted small">（雙打：補誰）</span></div>';
   const members = team.slots.map((s, i) => [s, i]).filter(([s]) => s.length), slot = team.slots.findIndex(s => !s.length);
-  if (!members.length) return head + '<p class="empty">先在上面挑 1 隻以上想用的寶可夢，這裡會推薦下一隻補誰。</p>';
-  if (slot < 0) return head + '<p class="muted small b-intro">6 格都選了。雙打還沒有模擬，換人建議要等雙打模擬做好（切到單打可以看單打的換人建議）。</p>';
   const recs = recommendMon(members.map(([s]) => s), [], 'd', members.filter(([, i]) => team.mons[i]).map(([, i]) => team.mons[i]), members.map(unitOf), teamSets());
-  return head + `<p class="muted small b-intro">第 ${slot + 1} 格（第一個空格）補誰。雙打還沒有模擬，照原本的規則排，依序比：①搭配──能解決幾個「隊伍特性與場地招式」的提醒`
+  return head + `<p class="muted small b-intro">${why}第 ${slot + 1} 格（第一個空格）補誰，依序比：①搭配──能解決幾個「隊伍特性與場地招式」的提醒`
     + '（隊上有戲法空間時，慢的攻擊手也算），扣掉會新增的；②能補上幾個「隊伍角色」缺的角色，加上能當幾隻「沒解」熱門威脅的對策'
     + `（對策要雙打排名前 ${COUNTER_RANK}、屬性上擋得住或剋得到，又正面打得贏）；③是不是 Showdown 上隊上成員的常見隊友；④加入後隊伍的屬性弱點；⑤雙打排名。點一下直接放進這格。</p>`
     + `<div class="b-rec">${recs.slice(0, 5).map((r, i) => `<button data-mon="${r.mon.key}" data-slot="${slot}"><span class="rank">${i + 1}</span>${recInfo(r)}<span class="meta">${rankText(r.mon)}</span></button>`).join('')}</div>`;

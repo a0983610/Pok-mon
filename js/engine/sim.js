@@ -223,7 +223,7 @@ function simNewAb(st, s, M, ab) {
 // 被接觸招式打中時 30% 讓攻擊方陷入的異常（火焰之軀、毒刺、靜電；Showdown onDamagingHit checkMoveMakesContact）
 const SIM_CONTACT_ST = { 'flame-body': 'brn', 'poison-point': 'psn', static: 'par' };
 // 威力隨自己剩下的 HP：資料的威力 × 剩下 HP ÷ 最大 HP，取整、至少 1（Showdown basePowerCallback）
-const SIM_HPBP = new Set(['eruption', 'water-spout']);
+const SIM_HPBP = new Set(['eruption', 'water-spout', 'dragon-energy']);
 // 輔助招（Showdown data/moves.ts，冠軍版有改的照 mods/champions）：kind 效果種類；p 先制等級；tgt＝目標是對手場上那隻；
 // f＝會被守住擋（protect 旗標；王者盾牌不擋輔助招）；r＝會被魔法鏡反彈（reflectable）；sub＝穿透替身（bypasssub 或聲音）；pw＝粉末（草屬性、防塵免疫）
 //   boost 自己的能力變化 b｜prot 守住類（how：protect／kings 王者盾牌：接觸的攻擊 −1｜spiky 尖刺防守：接觸的扣 1/8｜bunker 碉堡：接觸的中毒｜endure 挺住）

@@ -5,6 +5,9 @@ const team = { slots: [[], [], [], [], [], []], mons: ['', '', '', '', '', ''], 
 // 隊上成員 key → 登錄的配招（recommendMon、traitScan 用）
 const teamSets = () => Object.fromEntries(team.mons.map((k, i) => [k, team.sets[i]]).filter(([k, s]) => k && s));
 const FMT_ZH = { s: '單打', d: '雙打' };
+// 預填的配招：Showdown 統計的 defaultSet；雙打統計還沒有的（新規則剛開放的寶可夢）用比賽名單上最常見的（tcSet）。isPreset＝沒改過（也算從雙打推薦放進來的）
+const presetSet = (key, fmt) => defaultSet(key, fmt) || (fmt === 'd' ? tcSet(key) : null);
+const isPreset = (key, set, fmt) => JSON.stringify(set) === JSON.stringify(presetSet(key, fmt)) || (!!set && tcPreset(key, set));
 const THREAT_N = 20;
 const slotName = i => team.mons[i] ? MON[team.mons[i]].zh : team.slots[i].map(id => T[id].zh).join('/');
 // 隊伍格子 [屬性, 格子索引] → 對位用的 { defs, atk }（answerOf 的格式）＋ key、set（teamVs 看速度與傷害用）
@@ -308,7 +311,7 @@ function setEditorHTML() {
   const spPick = sps.length ? `<select class="sel" data-spq aria-label="常見配點">${opt('', `${fz}常見配點…`, '')}`
     + sps.map(([sp, p]) => opt(sp.join('+'), `${spText(sp)}（${p}%）`, s.sp.join('+'))).join('') + '</select>' : '';
   return `<div class="set-ed"><div class="b-label">第 ${i + 1} 隻 ${m.zh} 的配招<span class="muted small">挑好寶可夢時先填好 Showdown ${fz}使用率前 4 招、最常用的特性與道具、`
-    + `最常見的能力點數＋性格組合，照自己的配招改；清空的欄位照 Showdown 統計；各分頁都照這份判斷</span></div>`
+    + `最常見的能力點數＋性格組合（從雙打「推薦」放進來的照比賽名單），照自己的配招改；清空的欄位照 Showdown 統計；各分頁都照這份判斷</span></div>`
     + `<div class="c-f"><span class="c-l">招式</span>${s.moves.map((k, n) => `<select class="sel" data-mv="${n}" aria-label="招式 ${n + 1}">${opts(MOVES, use?.moves || [], k)}</select>`).join('')}</div>`
     + `<div class="c-f"><span class="c-l">特性</span>${m.base ? `<span>${m.megaAbils.map(abilZh).join('、')}<span class="meta">（超級進化後固定）</span></span>`
       : `<select class="sel" data-ab aria-label="特性">${opts(ABILS, use?.abils || [], s.ab)}</select>`}</div>`
@@ -501,7 +504,7 @@ function renderTeam() {
 // 這格的寶可夢配招改過（和預設不同）時先確認，免得點錯屬性就把自己的配招丟掉
 function pickTeamType(id) {
   const k = team.mons[team.cur];
-  if (k && JSON.stringify(team.sets[team.cur]) !== JSON.stringify(defaultSet(k, team.fmt))
+  if (k && !isPreset(k, team.sets[team.cur], team.fmt)
     && !confirm(`改屬性會拿掉第 ${team.cur + 1} 隻的${MON[k].zh}和改過的配招，確定嗎？`)) return;
   team.mons[team.cur] = '';
   team.sets[team.cur] = null;
@@ -511,7 +514,7 @@ function pickTeamType(id) {
 // 把寶可夢放進目前格子，留在這格（下方接著顯示這隻的配招，可以馬上改；下一隻自己點格子）；
 // 換了寶可夢就登錄預設配招（defaultSet：使用率前 4 招、最常用的特性與道具、最常見的能力點數與性格）
 function pickTeamMon(key) {
-  if (team.mons[team.cur] !== key) team.sets[team.cur] = defaultSet(key, team.fmt);
+  if (team.mons[team.cur] !== key) team.sets[team.cur] = presetSet(key, team.fmt);
   team.slots[team.cur] = MON[key].types.slice();
   team.mons[team.cur] = key;
   renderTeam();
@@ -519,12 +522,12 @@ function pickTeamMon(key) {
 $('#monsDate').textContent = MONS_DATE + ' 擷取';
 $('#usageSrc').textContent = `${USAGE_SRC.month}，分數 ${USAGE_SRC.cutoff} 以上；單打 ${USAGE_SRC.s[0]} ${USAGE_SRC.s[1].toLocaleString()} 場、雙打 ${USAGE_SRC.d[0]} ${USAGE_SRC.d[1].toLocaleString()} 場`;
 // 單打／雙打：隊伍分析的排名依據、出戰選角的帶幾隻、對戰中場上幾隻和傷害計算的常用招式、範圍招式、圖鑑的使用數據共用。
-// 配招還是原本形式的預設（挑寶可夢時填的 defaultSet，沒改過）就換成新形式的預設；自己改過的保留
+// 配招還是原本形式的預設（挑寶可夢時填的 defaultSet，沒改過）就換成新形式的預設（原本形式沒有統計、填不出預設的也是）；自己改過的保留
 function setFmt(e) {
   const b = e.target.closest('button[data-fmt]');
   if (!b) return;
   const old = team.fmt, fmt = b.dataset.fmt;
-  if (fmt !== old) team.sets = team.sets.map((s, i) => team.mons[i] && s && JSON.stringify(s) === JSON.stringify(defaultSet(team.mons[i], old)) ? defaultSet(team.mons[i], fmt) : s);
+  if (fmt !== old) team.sets = team.sets.map((s, i) => team.mons[i] && (s ? isPreset(team.mons[i], s, old) : !presetSet(team.mons[i], old)) ? presetSet(team.mons[i], fmt) : s);
   team.fmt = fmt;
   renderTeam(); renderBring(); renderBattle(); renderCalc(); renderDex();
 }
@@ -538,7 +541,7 @@ $('#tSlots').addEventListener('click', e => {
 // 只清一格（屬性、寶可夢、配招），其他格不動、不往前補；配招改過（和預設不同）時先確認，同改屬性
 function clearSlot(i) {
   const k = team.mons[i];
-  if (k && JSON.stringify(team.sets[i]) !== JSON.stringify(defaultSet(k, team.fmt))
+  if (k && !isPreset(k, team.sets[i], team.fmt)
     && !confirm(`清除第 ${i + 1} 隻的${MON[k].zh}會丟掉改過的配招，確定嗎？`)) return;
   team.slots[i] = []; team.mons[i] = ''; team.sets[i] = null;
   renderTeam();
@@ -550,7 +553,7 @@ $('#tPick').addEventListener('click', e => {
 $('#tList').addEventListener('click', e => {
   const b = e.target.closest('[data-mon]');
   if (b) pickTeamMon(b.dataset.mon);
-  if (e.target.closest('[data-setreset]')) { team.sets[team.cur] = defaultSet(team.mons[team.cur], team.fmt); renderTeam(); }
+  if (e.target.closest('[data-setreset]')) { team.sets[team.cur] = presetSet(team.mons[team.cur], team.fmt); renderTeam(); }
 });
 // 配招登錄：同一招選到另一格時，原本那格清掉；點數限 0～32；什麼都沒填就當沒登錄
 $('#tList').addEventListener('change', e => {

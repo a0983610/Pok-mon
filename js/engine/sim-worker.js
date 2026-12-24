@@ -5,7 +5,7 @@
 // ② 一個局面每個選擇的勝率（js/ui/battle.js 的推薦出招開）：收到 { view: { id, st 局面, iters, hid 看不到對手招式 } }，回傳 { id, view: simView（hid 時 simViewHid）的結果 }；
 // ③ 單打一對一的勝率（js/ui/simbg.js 開）：收到 { duel: { k 對位的 key, args simDuelP 的參數 [fmt, x, yk, left] } }，回傳 { duel: k, p }。
 // 一個背景計算裡的場次共用計算快取（同 runSim 在畫面這邊打時共用一個 simCtx）
-importScripts('../../base-stats.js', '../../mons-data.js', 'core.js', 'roles.js', 'damage.js', 'sim.js');
+importScripts('../../base-stats.js', '../../mons-data.js', '../../teams-data.js', 'core.js', 'roles.js', 'damage.js', 'sim.js');
 const simWkCtx = simCtx('s');
 onmessage = e => {
   if (e.data.view) {

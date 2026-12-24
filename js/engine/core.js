@@ -133,6 +133,11 @@ function recommendMember(others, base) {
     .sort((x, y) => x.warn - y.warn || x.gaps.length - y.gaps.length || x.weak - y.weak || y.resist - x.resist);
 }
 
+// 比賽隊伍（teams-data.js）的配招用到、使用率統計還沒有的招式／特性（新規則剛開始時）：從只有可學的那份補進常用的，配招、傷害、模擬才認得
+if (typeof TEAM_MOVES !== 'undefined') {
+  TEAM_MOVES.forEach(k => { if (LEARN_MOVES[k]) MOVES[k] ||= LEARN_MOVES[k]; });
+  TEAM_ABILS.forEach(k => { if (LEARN_ABILS[k]) ABILS[k] ||= LEARN_ABILS[k]; });
+}
 // bs：種族值（base-stats.js）[HP, 攻擊, 防禦, 特攻, 特防, 速度]
 const MONS = MONS_RAW.map(([key, zh, ty, s, d, base, mab]) => ({ key, zh, types: ty.split('.'), rank: { s, d }, base, bs: BASE_STATS[key], spe: BASE_STATS[key][5],
   megaAbils: mab ? mab.split('.') : [] }));
